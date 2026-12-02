@@ -3,12 +3,13 @@ import { Footer, Nav } from '../components/SiteChrome'
 import { ButtonLink, Chip, Reveal, SectionHeader, cx } from '../components/ui'
 import {
   batchLabel,
-  eventFacts,
   formatDay,
   formatLongDate,
   heroPhotos,
   homeCarousel,
-  nextEvent,
+  instagramUrl,
+  stayTunedCover,
+  upcomingEvent,
   previousEvents,
   tagline,
   type EventSummary,
@@ -16,7 +17,22 @@ import {
 } from '../data/site'
 import { useCountUp, useCountdown, useInView } from '../lib/hooks'
 
-const nextRunAt = new Date(`${nextEvent.date}T${nextEvent.startTime}:00`)
+// In development, add ?noEvent to the URL to preview Home with no run posted.
+const upcoming: EventSummary | null =
+  import.meta.env.DEV && new URLSearchParams(window.location.search).has('noEvent') ? null : upcomingEvent
+const startsAt = (e: EventSummary) => new Date(`${e.date}T${e.startTime}:00`)
+
+function NextRunCountdown({ event }: { event: EventSummary }) {
+  const countdown = useCountdown(startsAt(event))
+  if (countdown.done) return null
+  return (
+    <p className="mt-4 flex animate-rise items-center gap-3 [animation-delay:1.7s]">
+      <span className="text-[13px] font-normal uppercase tracking-[0.2em] text-[#696969]">Next run</span>
+      <span className="text-[#696969]">·</span>
+      <span className="font-display text-lg font-semibold">Starts in {countdown.label}</span>
+    </p>
+  )
+}
 
 /** Cycles through `count` items every `ms`, pausing while `paused` is true. */
 function useAutoplay(count: number, ms: number, paused: boolean) {
@@ -49,7 +65,6 @@ function CrossfadePhotos({ photos, className }: { photos: Photo[]; className?: s
 }
 
 function Hero() {
-  const countdown = useCountdown(nextRunAt)
   return (
     <section className="relative flex min-h-[max(100svh,760px)] items-center justify-center overflow-hidden bg-band py-32">
       <CrossfadePhotos photos={heroPhotos} />
@@ -61,7 +76,9 @@ function Hero() {
       />
       <div className="relative flex flex-col items-center text-center">
         <img src="/brand/logo-badge.svg" width={96} height={96} alt="7AM Run Club" className="animate-rise" />
-        <p className="mt-5 animate-rise text-base font-normal [animation-delay:80ms]">7AM Run Club — {nextEvent.title}</p>
+        <p className="mt-5 animate-rise text-base font-normal [animation-delay:80ms]">
+          7AM Run Club{upcoming && ` — ${upcoming.title}`}
+        </p>
         <h1 className="mt-2 font-script font-normal leading-[0.78] text-script">
           <span className="sr-only">7AM Run Club</span>
           <span aria-hidden="true" className="block -rotate-[8deg] animate-write text-[clamp(6rem,12vw,9.5rem)]">
@@ -75,16 +92,10 @@ function Hero() {
           </span>
         </h1>
         <p className="mt-10 animate-rise text-xl font-normal [animation-delay:1.6s]">{tagline}</p>
-        {!countdown.done && (
-          <p className="mt-4 flex animate-rise items-center gap-3 [animation-delay:1.7s]">
-            <span className="text-[13px] font-normal uppercase tracking-[0.2em] text-[#696969]">Next run</span>
-            <span className="text-[#696969]">·</span>
-            <span className="font-display text-lg font-semibold">Starts in {countdown.label}</span>
-          </p>
-        )}
+        {upcoming && <NextRunCountdown event={upcoming} />}
         <div className="mt-8 animate-rise [animation-delay:1.8s]">
           <ButtonLink to="#upcoming" variant="pill">
-            Register for the next run
+            {upcoming ? 'Register for the next run' : 'Next run details'}
           </ButtonLink>
         </div>
       </div>
@@ -151,6 +162,7 @@ function Moments() {
                   key={p.src}
                   src={p.src}
                   alt={p.alt}
+                  style={{ objectPosition: p.position }}
                   className={cx(
                     'absolute inset-0 h-full w-full object-cover transition-opacity duration-700',
                     i === active ? 'animate-kenburns opacity-100' : 'opacity-0',
@@ -238,9 +250,46 @@ function PreviousEvents() {
   )
 }
 
+function StartsIn({ event }: { event: EventSummary }) {
+  const countdown = useCountdown(startsAt(event))
+  return <p className="text-xs uppercase tracking-[0.12em] text-faint">Starts in {countdown.label}</p>
+}
+
+/** Same card, same type pattern, shown while the admin hasn't posted the next run. */
+function StayTunedCard() {
+  return (
+    <section id="upcoming" className="bg-page py-28">
+      <div className="container-site">
+        <SectionHeader eyebrow="03 · Upcoming Event" title="Next Run" />
+        <Reveal className="grid grid-cols-12 overflow-hidden rounded-2xl border border-line bg-page shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
+          <div className="col-span-5 bg-band">
+            <img src={stayTunedCover} alt="The 7AM Run Club crew" className="h-full min-h-[440px] w-full object-cover" />
+          </div>
+          <div className="col-span-7 flex flex-col p-10">
+            <p className="font-display text-[28px] font-semibold leading-tight">Stay Tuned for Next Run Details</p>
+            <p className="mt-2 text-[15px] text-muted">The next run will be announced here soon. Every run starts at 7.</p>
+            <div className="mt-8 flex items-center justify-between rounded-lg bg-band px-5 py-4">
+              <p className="font-display text-[15px] font-semibold">Registrations open when the run is posted</p>
+              <p className="text-xs uppercase tracking-[0.12em] text-faint">Coming soon</p>
+            </div>
+            <div className="mt-auto flex gap-3 pt-8">
+              <ButtonLink to={instagramUrl} arrow>
+                Follow on Instagram
+              </ButtonLink>
+              <ButtonLink to="#moments" variant="outline">
+                View Moments
+              </ButtonLink>
+            </div>
+          </div>
+        </Reveal>
+      </div>
+    </section>
+  )
+}
+
 function UpcomingEvent() {
-  const e = nextEvent
-  const countdown = useCountdown(nextRunAt)
+  if (!upcoming) return <StayTunedCard />
+  const e = upcoming
   const spotsLeft = e.maxRunners ? e.maxRunners - e.registered : null
   return (
     <section id="upcoming" className="bg-page py-28">
@@ -261,19 +310,22 @@ function UpcomingEvent() {
               ))}
               <span className="ml-1 font-display text-[15px] font-semibold">₹{e.feeInr}</span>
             </div>
-            <dl className="mt-8 grid grid-cols-3 gap-6 border-t border-line pt-6">
-              {eventFacts.map((f) => (
-                <div key={f.title}>
-                  <dt className="text-[15px] font-normal">{f.title}</dt>
-                  <dd className="mt-1 text-sm text-faint">{f.detail}</dd>
-                </div>
-              ))}
-            </dl>
+            {/* Highlights appear only if the admin added them to this run. */}
+            {!!e.highlights?.length && (
+              <dl className="mt-8 grid grid-cols-3 gap-6 border-t border-line pt-6">
+                {e.highlights.map((f) => (
+                  <div key={f.title}>
+                    <dt className="text-[15px] font-normal">{f.title}</dt>
+                    <dd className="mt-1 text-sm text-faint">{f.detail}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
             <div className="mt-8 flex items-center justify-between rounded-lg bg-band px-5 py-4">
               <p className="font-display text-[15px] font-semibold">
                 {e.registered} registered{spotsLeft !== null && ` · ${spotsLeft} spots left`}
               </p>
-              <p className="text-xs uppercase tracking-[0.12em] text-faint">Starts in {countdown.label}</p>
+              <StartsIn event={e} />
             </div>
             <div className="mt-auto flex gap-3 pt-8">
               <ButtonLink to="/register" arrow>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Footer, Nav } from '../components/SiteChrome'
 import { Button, ButtonLink, Reveal, cx } from '../components/ui'
-import { batchLabel, formatLongDate, formatPhone, myRegistrations, stravaRuns, stravaTotalKm, type Status } from '../data/site'
+import { batchLabel, formatLongDate, formatPhone, myRegistrations, type Status } from '../data/site'
 import { signOut } from '../lib/auth'
 import { useCountUp, useInView } from '../lib/hooks'
 import { useSession } from '../lib/session'
@@ -40,7 +40,6 @@ function StatTile({ label, value, decimals = 0, suffix = '', start, action }: { 
 export default function Profile() {
   const session = useSession()
   const navigate = useNavigate()
-  const [strava, setStrava] = useState(true)
   const [avatar, setAvatar] = useState<string | null>(null)
   const file = useRef<HTMLInputElement>(null)
   const { ref: statsRef, inView } = useInView<HTMLDivElement>()
@@ -55,6 +54,7 @@ export default function Profile() {
   const eventKm = myRegistrations
     .filter((r) => r.status === 'verified' && new Date(r.date) < today)
     .reduce((sum, r) => sum + r.km, 0)
+  const runsDone = myRegistrations.filter((r) => r.status === 'verified' && new Date(r.date) < today).length
   const lastEmergency = '9123456789'
 
   return (
@@ -72,8 +72,8 @@ export default function Profile() {
               <h1 className="mt-4 text-[60px] font-light leading-none tracking-[-0.025em]">User Profile</h1>
             </div>
             <div className="mr-[18%] animate-rise rounded-xl bg-page px-8 py-5 [animation-delay:100ms]">
-              <p className="font-display text-[60px] font-semibold leading-none">{strava ? stravaTotalKm : eventKm}</p>
-              <p className="mt-2 text-xs uppercase tracking-[0.15em] text-faint">km · {strava ? 'Strava' : 'club runs'}</p>
+              <p className="font-display text-[60px] font-semibold leading-none">{eventKm}</p>
+              <p className="mt-2 text-xs uppercase tracking-[0.15em] text-faint">km · club runs</p>
             </div>
           </div>
         </section>
@@ -129,69 +129,16 @@ export default function Profile() {
 
           <div ref={statsRef} className="container-site mt-12 grid grid-cols-3 gap-6">
             <StatTile label="Events registered" value={live.length} start={inView} />
-            <StatTile label="Event km · verified runs" value={eventKm} suffix=" km" start={inView} />
-            <StatTile
-              label="Total km ran · Strava"
-              value={strava ? stravaTotalKm : null}
-              decimals={1}
-              suffix=" km"
-              start={inView}
-              action={!strava && (
-                <button type="button" onClick={() => setStrava(true)} className="mt-3 text-sm underline underline-offset-4">
-                  Connect your watch
-                </button>
-              )}
-            />
+            <StatTile label="Runs completed" value={runsDone} start={inView} />
+            <StatTile label="Total km · verified runs" value={eventKm} suffix=" km" start={inView} />
           </div>
         </section>
 
-        {/* 03 · Watch & Strava, 04 · My registrations */}
+        {/* 03 · My registrations */}
         <section className="bg-band py-24">
           <div className="container-site grid grid-cols-12 gap-6">
-            <Reveal className="col-span-5 rounded-2xl bg-page p-8">
-              <p className="eyebrow">03 · Watch &amp; Strava</p>
-              {strava ? (
-                <>
-                  <div className="mt-5 flex items-center justify-between">
-                    <p className="text-[15px]">Connected as <span className="font-normal">{session.name}</span></p>
-                    <p className="text-xs text-faint">Last synced 6 min ago</p>
-                  </div>
-                  <ul className="mt-5 divide-y divide-line">
-                    {stravaRuns.map((r) => (
-                      <li key={r.id} className="flex items-center justify-between py-3 text-sm">
-                        <span className="w-16 font-display text-xs text-faint">{formatLongDate(r.date).slice(0, 6)}</span>
-                        <span className="flex-1">{r.name}</span>
-                        <span className="w-16 text-right font-display font-semibold">{r.km.toFixed(1)}</span>
-                        <span className="w-20 text-right text-faint">{r.pace}/km</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="mt-5 flex items-center justify-between text-xs">
-                    <span className="font-display font-semibold uppercase tracking-[0.12em] text-faint">Powered by Strava</span>
-                    <button type="button" onClick={() => setStrava(false)} className="text-muted underline underline-offset-4">
-                      Disconnect
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <p className="mt-5 text-[15px] leading-relaxed text-muted">
-                    Connect Strava to bring in runs from your Garmin, Apple Watch, COROS, Polar or phone.
-                  </p>
-                  {/* Strava's own button colour is the one allowed exception. */}
-                  <button
-                    type="button"
-                    onClick={() => setStrava(true)}
-                    className="mt-6 inline-flex h-12 items-center rounded-md bg-[#FC4C02] px-6 text-sm font-medium text-white"
-                  >
-                    Connect with Strava
-                  </button>
-                </>
-              )}
-            </Reveal>
-
-            <Reveal delay={80} className="col-span-7 rounded-2xl bg-page p-8">
-              <p className="eyebrow">04 · My registrations</p>
+            <Reveal className="col-span-12 rounded-2xl bg-page p-8">
+              <p className="eyebrow">03 · My registrations</p>
               {live.length === 0 ? (
                 <div className="mt-6">
                   <p className="text-[15px] text-muted">You haven't registered for a run yet.</p>

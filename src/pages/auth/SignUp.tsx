@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { AuthLayout, FormIntro } from '../../components/AuthLayout'
+import { GoogleButton, OrDivider } from '../../components/GoogleAuth'
 import { FormBanner, PasswordField, PhoneField, TextField, isEmail } from '../../components/forms'
 import { Button } from '../../components/ui'
 import { batchLabel, clubStats, formatDay, nextEvent, signupPhotos } from '../../data/site'
@@ -15,12 +16,13 @@ export default function SignUp() {
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({})
   const [busy, setBusy] = useState(false)
   const [banner, setBanner] = useState('')
+  const [emailTaken, setEmailTaken] = useState(false)
 
   const errors: Record<Field, string> = {
     name: v.name.trim().length < 2 ? 'Enter your full name' : '',
     age: !/^\d{1,2}$/.test(v.age) || +v.age < 10 || +v.age > 90 ? 'Enter your age (10–90)' : '',
     phone: !v.phone ? 'Enter your phone number' : v.phone.length !== 10 ? 'Enter a 10-digit phone number' : '',
-    email: !isEmail(v.email) ? 'Enter a valid email ID' : '',
+    email: !isEmail(v.email) ? 'Enter a valid email ID' : emailTaken ? 'This email already has an account. Log in instead' : '',
     password: v.password.length < 8 ? 'Use at least 8 characters' : '',
   }
   const show = (f: Field) => (touched[f] ? errors[f] : '')
@@ -34,7 +36,10 @@ export default function SignUp() {
     setBanner('')
     const res = await signUp({ ...v, age: +v.age, email: v.email.trim().toLowerCase() })
     setBusy(false)
-    if (!res.ok) return setBanner("Couldn't create your account. Check your internet and try again.")
+    if (!res.ok) {
+      if (res.error === 'exists') return setEmailTaken(true)
+      return setBanner("Couldn't create your account. Check your internet and try again.")
+    }
     navigate(params.get('next') ?? '/profile')
   }
 
@@ -59,6 +64,8 @@ export default function SignUp() {
       }
     >
       <FormIntro eyebrow="Join 7AM Run Club" title="Create your account" sub="It takes a minute. Then register for runs and track your km." />
+      <GoogleButton returnTo={params.get('next') ?? '/profile'} label="Sign up with Google" />
+      <OrDivider />
       <form noValidate onSubmit={onSubmit} className="space-y-5">
         <TextField
           label="Full name"
@@ -97,7 +104,10 @@ export default function SignUp() {
           autoComplete="email"
           placeholder="you@example.com"
           value={v.email}
-          onChange={(e) => setV({ ...v, email: e.target.value })}
+          onChange={(e) => {
+            setEmailTaken(false)
+            setV({ ...v, email: e.target.value })
+          }}
           onBlur={touch('email')}
           error={show('email')}
         />

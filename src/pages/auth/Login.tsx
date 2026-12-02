@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { AuthLayout, FormIntro } from '../../components/AuthLayout'
+import { GoogleButton, OrDivider } from '../../components/GoogleAuth'
 import { FormBanner, PasswordField, TextField, isEmail } from '../../components/forms'
 import { Button } from '../../components/ui'
 import { loginPhotos } from '../../data/site'
@@ -28,7 +29,13 @@ export default function Login() {
     const res = await signIn(email.trim().toLowerCase(), password)
     setBusy(false)
     if (!res.ok) {
-      setBanner('Email or password is incorrect.')
+      setBanner(
+        res.error === 'locked'
+          ? 'Too many attempts. Try again in 15 minutes, or reset your password.'
+          : res.error === 'network'
+            ? "Couldn't connect. Check your internet and try again."
+            : 'Email or password is incorrect.',
+      )
       setPassword('')
       setShake(true)
       window.setTimeout(() => setShake(false), 320)
@@ -40,6 +47,8 @@ export default function Login() {
   return (
     <AuthLayout photos={loginPhotos} wordmark="7AM Run Club" subline="Every run starts at 7.">
       <FormIntro title="Welcome back" sub="Log in to register for runs and see your km." />
+      <GoogleButton returnTo={params.get('next') ?? '/profile'} />
+      <OrDivider />
       <form noValidate onSubmit={onSubmit} className={shake ? 'animate-[shake_300ms]' : ''}>
         <TextField
           label="Email"

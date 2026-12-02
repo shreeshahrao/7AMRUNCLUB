@@ -61,6 +61,12 @@ function EventTab() {
     open: true,
   })
   const [cover, setCover] = useState<string | null>(nextEvent.cover)
+  // Up to three highlights for the Home card; rows left blank are not shown.
+  const [highlights, setHighlights] = useState(() =>
+    [0, 1, 2].map((i) => nextEvent.highlights?.[i] ?? { title: '', detail: '' }),
+  )
+  const setHighlight = (i: number, key: 'title' | 'detail', value: string) =>
+    setHighlights((h) => h.map((row, j) => (j === i ? { ...row, [key]: value } : row)))
   const [qr, setQr] = useState<string | null>(null)
   const [saved, setSaved] = useState('')
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
@@ -118,6 +124,32 @@ function EventTab() {
                 onChange={set('details')}
                 className="w-full resize-y rounded-lg bg-band px-6 py-4 text-base font-normal outline-none focus:ring-2 focus:ring-ink/60"
               />
+            </div>
+            <div>
+              <p className="text-sm font-normal">Highlights (optional)</p>
+              <p className="mb-3 mt-1 text-xs text-faint">Shown on the Home card under the date. Leave a row empty to hide it.</p>
+              <div className="space-y-3">
+                {highlights.map((h, i) => (
+                  <div key={i} className="grid grid-cols-2 gap-3">
+                    <input
+                      aria-label={`Highlight ${i + 1} title`}
+                      placeholder={['Sharp 7:00 AM', 'Harbour Loop', 'Verified Entry'][i]}
+                      maxLength={30}
+                      value={h.title}
+                      onChange={(e) => setHighlight(i, 'title', e.target.value)}
+                      className="h-12 rounded-lg bg-band px-4 text-[15px] font-normal outline-none placeholder:text-faint focus:ring-2 focus:ring-ink/60"
+                    />
+                    <input
+                      aria-label={`Highlight ${i + 1} detail`}
+                      placeholder={['Warm-up starts 6:45 AM', 'Flat, paced, hydration', 'UPI proof & instant check'][i]}
+                      maxLength={40}
+                      value={h.detail}
+                      onChange={(e) => setHighlight(i, 'detail', e.target.value)}
+                      className="h-12 rounded-lg bg-band px-4 text-[15px] font-normal outline-none placeholder:text-faint focus:ring-2 focus:ring-ink/60"
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
           <div className="col-span-5 space-y-5">

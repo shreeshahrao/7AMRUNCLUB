@@ -27,8 +27,9 @@ function PhotoPanel({
           key={p.src + i}
           src={p.src}
           alt=""
+          style={{ objectPosition: p.position ?? 'center 30%', transformOrigin: p.position ?? 'center' }}
           className={cx(
-            'absolute inset-0 h-full w-full object-cover object-[center_30%] transition-opacity duration-[1200ms]',
+            'absolute inset-0 h-full w-full object-cover transition-opacity duration-[1200ms]',
             i === active ? 'animate-kenburns opacity-100' : 'opacity-0',
           )}
         />

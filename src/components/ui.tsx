@@ -44,6 +44,15 @@ export function ButtonLink({
   children: ReactNode
 }) {
   const cls = cx(base, buttonClass[variant], className)
+  // Outside links (e.g. Instagram) open in a new tab.
+  if (/^https?:\/\//.test(to)) {
+    return (
+      <a href={to} target="_blank" rel="noreferrer" className={cls}>
+        {children}
+        {arrow && <Arrow />}
+      </a>
+    )
+  }
   // In-page anchors need a plain <a> so the browser scrolls to the section.
   if (to.startsWith('#')) {
     return (

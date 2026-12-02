@@ -5,6 +5,7 @@ import { FormBanner, PasswordField, TextField, isEmail } from '../../components/
 import { Button } from '../../components/ui'
 import { loginPhotos } from '../../data/site'
 import { sendResetLink, updatePassword } from '../../lib/auth'
+import { useAuthReady, useRecovering, useSession } from '../../lib/session'
 
 type View = 'enter' | 'sent' | 'reset' | 'expired'
 
@@ -21,14 +22,30 @@ function BackToLogin({ email }: { email?: string }) {
 export default function ForgotPassword() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
-  const step = params.get('step')
-  const [view, setView] = useState<View>(step === 'reset' ? 'reset' : step === 'expired' ? 'expired' : 'enter')
+  // Supabase's reset email links here with ?step=reset and a recovery token in the URL hash;
+  // an expired or used link arrives with #error=…&error_code=otp_expired instead.
+  const fromEmail = params.get('step') === 'reset'
+  const linkError = window.location.hash.includes('error')
+  const recovering = useRecovering()
+  const session = useSession()
+  const ready = useAuthReady()
+  const [view, setView] = useState<View | 'checking'>(fromEmail ? (linkError ? 'expired' : 'checking') : 'enter')
   const [email, setEmail] = useState(params.get('email') ?? '')
+  const [banner, setBanner] = useState('')
   const [password, setPassword] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [cooldown, setCooldown] = useState(0)
   const [sentAgain, setSentAgain] = useState(false)
+
+  useEffect(() => {
+    if (view !== 'checking') return
+    if (recovering || session) return setView('reset')
+    if (!ready) return
+    // No recovery session appeared: the link is invalid or already used.
+    const id = window.setTimeout(() => setView('expired'), 2500)
+    return () => window.clearTimeout(id)
+  }, [view, recovering, session, ready])
 
   useEffect(() => {
     if (cooldown <= 0) return
@@ -41,8 +58,10 @@ export default function ForgotPassword() {
     setSubmitted(true)
     if (!isEmail(email)) return
     setBusy(true)
-    await sendResetLink(email.trim().toLowerCase())
+    setBanner('')
+    const res = await sendResetLink(email.trim().toLowerCase())
     setBusy(false)
+    if (!res.ok) return setBanner("Couldn't connect. Check your internet and try again.")
     setView('sent')
     setCooldown(60)
   }
@@ -52,8 +71,9 @@ export default function ForgotPassword() {
     setSubmitted(true)
     if (password.length < 8) return
     setBusy(true)
-    await updatePassword(password)
+    const res = await updatePassword(password)
     setBusy(false)
+    if (!res.ok) return setView('expired')
     navigate('/profile')
   }
 
@@ -62,6 +82,8 @@ export default function ForgotPassword() {
   return (
     <AuthLayout photos={loginPhotos} wordmark="7AM Run Club" subline="Every run starts at 7.">
       <div key={view} className="animate-rise [animation-duration:250ms]">
+        {view === 'checking' && <p className="text-[15px] text-muted">Checking your reset link…</p>}
+
         {view === 'enter' && (
           <form noValidate onSubmit={send}>
             <FormIntro title="Reset your password" sub="Enter the email on your account and we'll send you a link to set a new password." />
@@ -75,7 +97,8 @@ export default function ForgotPassword() {
               onChange={(e) => setEmail(e.target.value)}
               error={emailError}
             />
-            <Button type="submit" arrow={!busy} disabled={busy} className="mt-8 w-full">
+            <div className="mt-8">{banner && <FormBanner>{banner}</FormBanner>}</div>
+            <Button type="submit" arrow={!busy} disabled={busy} className="w-full">
               {busy ? 'Sending…' : 'Send reset link'}
             </Button>
             <BackToLogin email={email} />

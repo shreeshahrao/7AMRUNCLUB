@@ -158,7 +158,13 @@ export default function Gallery() {
                   <Reveal key={p.src} delay={(i % 3) * 80}>
                     <button type="button" onClick={() => setOpen(galleryCarousel.length + i)} className="group block w-full text-left">
                       <div className="aspect-[4/3] overflow-hidden rounded-xl bg-band">
-                        <img src={p.src} alt={p.alt} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]" />
+                        <img
+                          src={p.src}
+                          alt={p.alt}
+                          loading="lazy"
+                          style={{ objectPosition: p.position }}
+                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                        />
                       </div>
                       <p className="mt-3 text-sm">{p.caption}</p>
                     </button>

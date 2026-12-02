@@ -17,12 +17,21 @@ export interface EventSummary {
   registered: number
   maxRunners: number | null
   runners?: number
+  /** Up to three highlights the admin adds when posting the run (shown only if present). */
+  highlights?: Highlight[]
+}
+
+export interface Highlight {
+  title: string
+  detail: string
 }
 
 export interface Photo {
   src: string
   caption: string
   alt: string
+  /** CSS object-position for cropped tiles, e.g. 'center top' to keep a face in a portrait shot. */
+  position?: string
 }
 
 export const tagline = 'Early miles. Good people. Every run starts at 7.'
@@ -35,6 +44,17 @@ export const heroPhotos: Photo[] = [
 ]
 
 export const homeCarousel: Photo[] = [
+  {
+    src: img('club-crew-group.jpg'),
+    caption: 'The 7AM Run Club crew',
+    alt: 'The 7AM Run Club group photo on the court, holding the club sign',
+  },
+  {
+    src: img('carousel-park-meetup.jpg'),
+    caption: 'Park meet-up',
+    alt: 'A big 7AM Run Club group in the park, holding the club flag',
+    position: 'center 60%',
+  },
   {
     src: img('efca49540dd0a2502c001718.jpg'),
     caption: 'Harbour Promenade',
@@ -63,13 +83,21 @@ export const nextEvent: EventSummary = {
   cover: img('66a784c187cf92d0e09e018a.jpg'),
   registered: 42,
   maxRunners: 60,
+  highlights: [
+    { title: 'Sharp 7:00 AM', detail: 'Warm-up starts 6:45 AM' },
+    { title: 'Harbour Loop', detail: 'Flat, paced, hydration' },
+    { title: 'Verified Entry', detail: 'UPI proof & instant check' },
+  ],
 }
 
-export const eventFacts = [
-  { title: 'Sharp 7:00 AM', detail: 'Warm-up starts 6:45 AM' },
-  { title: 'Harbour Loop', detail: 'Flat, paced, hydration' },
-  { title: 'Verified Entry', detail: 'UPI proof & instant check' },
-]
+/**
+ * The run shown in Home's "Upcoming Event" card, or null when the admin hasn't
+ * published one yet (the card then says "Stay Tuned for Next Run Details").
+ */
+export const upcomingEvent: EventSummary | null = nextEvent
+
+/** Photo used in the Upcoming Event card while no run is posted. */
+export const stayTunedCover = img('club-crew-group.jpg')
 
 export const previousEvents: EventSummary[] = [
   {
@@ -114,7 +142,8 @@ export const previousEvents: EventSummary[] = [
 ]
 
 export const loginPhotos: Photo[] = [
-  { src: img('02d2df71311916713602721a.png'), caption: '', alt: '' },
+  // People stand in the lower half, so keep the bottom (feet + pavement) in view.
+  { src: img('login-crew-wall.jpg'), caption: 'The 7AM Run Club crew', alt: '', position: 'center bottom' },
   { src: img('de17cd72b874f1261cc0f927.jpg'), caption: '', alt: '' },
 ]
 
@@ -155,6 +184,34 @@ export const galleryCarousel: Photo[] = [
 ]
 
 export const galleryPhotos: Photo[] = [
+  {
+    src: img('gallery-post-run-catch-up.jpg'),
+    caption: 'Post-run catch-up',
+    alt: 'Two runners resting on a low wall after the run',
+    position: 'center 82%',
+  },
+  {
+    src: img('gallery-morning-stretch.jpg'),
+    caption: 'Morning stretch',
+    alt: 'Runners stretching with arms raised on a tree-lined street',
+    position: 'center 55%',
+  },
+  {
+    src: img('gallery-run-day.jpg'),
+    caption: 'Run day',
+    alt: 'Club members together after a run',
+    position: 'center 45%',
+  },
+  { src: img('gallery-coffee-at-katte.jpg'), caption: 'Coffee at Katte', alt: 'Runners taking a group selfie outside Katte café' },
+  { src: img('gallery-beach-warm-up.jpg'), caption: 'Beach warm-up', alt: 'Runners warming up with a ball on the sand among the trees' },
+  { src: img('gallery-beach-gathering.jpg'), caption: 'Beach gathering', alt: 'Club members gathering on the beach path' },
+  { src: img('gallery-seaside-stretch.jpg'), caption: 'Seaside stretch', alt: 'A row of runners stretching by the sea' },
+  {
+    src: img('court-flatlay-pickleball.jpg'),
+    caption: 'Pickleball morning',
+    alt: 'A club member lying on the court with two pickleball paddles and balls, seen from above',
+    position: 'center top',
+  },
   { src: img('ece564adb91292a629ad0d66.png'), caption: 'Harbour Sunrise · Batch 04', alt: 'Runners gathering along the harbour promenade' },
   { src: img('3c48ae4046f90978377bf4e5f6609d198d91e51e.png'), caption: 'City Stadium warm-up · Batch 04', alt: 'Runners stretching together near City Stadium' },
   { src: img('693f9ecb7a386f2bda5dd0e1.jpg'), caption: 'Sunrise Lake Loop · Batch 03', alt: 'Pace group running beside the misty lake' },
@@ -176,16 +233,6 @@ export const myRegistrations: { event: string; batch: number; date: string; km: 
   { event: 'Beach Road 5K', batch: 2, date: '2026-10-19', km: 5, status: 'verified' },
   { event: 'First Light Run', batch: 1, date: '2026-09-21', km: 3, status: 'verified' },
 ]
-
-export const stravaRuns = [
-  { id: 1, date: '2026-11-30', name: 'Sunday harbour loop', km: 8.2, pace: '5:42' },
-  { id: 2, date: '2026-11-27', name: 'Easy recovery', km: 5.1, pace: '6:18' },
-  { id: 3, date: '2026-11-23', name: 'Tempo by the lake', km: 6.4, pace: '5:05' },
-  { id: 4, date: '2026-11-20', name: 'Morning run', km: 4.8, pace: '6:02' },
-  { id: 5, date: '2026-11-16', name: 'Sunrise Lake Loop', km: 5.0, pace: '5:31' },
-]
-
-export const stravaTotalKm = 418.6
 
 export interface AdminRegistration {
   id: number

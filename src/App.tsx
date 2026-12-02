@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router'
+import { CompleteProfileGate } from './components/GoogleAuth'
 import Gallery from './pages/Gallery'
 import Home from './pages/Home'
 import Profile from './pages/Profile'
@@ -10,29 +11,41 @@ import AdminLogin from './pages/auth/AdminLogin'
 import ForgotPassword from './pages/auth/ForgotPassword'
 import Login from './pages/auth/Login'
 import SignUp from './pages/auth/SignUp'
-import { useSession } from './lib/session'
+import { useAuthReady, useSession } from './lib/session'
 
 function ScrollToTop() {
-  const { pathname } = useLocation()
-  // Block body on purpose: newer Chrome returns a Promise from scrollTo, and an
+  const { pathname, hash } = useLocation()
+  // Block bodies on purpose: newer Chrome returns a Promise from scrollTo, and an
   // effect must not return anything except a cleanup function.
   useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [pathname])
+    if (!hash) {
+      window.scrollTo(0, 0)
+      return
+    }
+    // Links like /#upcoming: wait for the page to render, then jump to the section.
+    const id = window.setTimeout(() => {
+      document.getElementById(hash.slice(1))?.scrollIntoView()
+    }, 50)
+    return () => window.clearTimeout(id)
+  }, [pathname, hash])
   return null
 }
 
 /** Registration and Profile need a signed-in runner; others go to Login and come back. */
 function RequireRunner({ children }: { children: ReactNode }) {
   const session = useSession()
+  const ready = useAuthReady()
   const { pathname } = useLocation()
+  if (!ready) return null
   if (!session) return <Navigate to={`/login?next=${encodeURIComponent(pathname)}`} replace />
   return children
 }
 
-/** Admin pages. (The real check happens on the server once Supabase is wired.) */
+/** Admin pages. The real protection is firestore.rules / storage.rules; this only routes. */
 function RequireAdmin({ children }: { children: ReactNode }) {
   const session = useSession()
+  const ready = useAuthReady()
+  if (!ready) return null
   if (!session || session.role !== 'admin') return <Navigate to="/admin/login" replace />
   return children
 }
@@ -42,6 +55,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <ScrollToTop />
+      <CompleteProfileGate />
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/register" element={<RequireRunner><Registration /></RequireRunner>} />
