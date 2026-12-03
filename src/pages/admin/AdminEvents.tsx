@@ -312,12 +312,34 @@ function EventTab() {
   const maxBelowRegistered = !!f.max && maxFormatOk && Number(f.max) < registered
   const maxOk = maxFormatOk && !maxBelowRegistered
   // A draft still needs what the database requires; publishing also needs a distance and a cover.
-  const draftErrs = !f.title.trim() || !f.date || !f.place.trim() || !feeOk || !maxOk
-  const publishErrs = draftErrs || (!f.five && !f.three) || !cover
+  // Listed by name so the message says exactly what's left, and each field can light up red.
+  const REQUIRED = {
+    title: { missing: !f.title.trim(), name: 'event title', hint: 'Enter the event title' },
+    date: { missing: !f.date, name: 'date', hint: 'Choose the date' },
+    place: { missing: !f.place.trim(), name: 'meeting point', hint: 'Enter where runners meet' },
+    fee: { missing: !feeOk, name: 'fee', hint: 'Enter the fee' },
+    distance: { missing: !f.five && !f.three, name: 'a distance (5 KM or 3 KM)', hint: 'Pick at least one distance' },
+    cover: { missing: !cover, name: 'cover image', hint: 'Choose a cover image' },
+  }
+  type Req = keyof typeof REQUIRED
+  const DRAFT_FIELDS: Req[] = ['title', 'date', 'place', 'fee']
+  const PUBLISH_FIELDS: Req[] = [...DRAFT_FIELDS, 'distance', 'cover']
+  const missingFor = (fields: Req[]) => fields.filter((k) => REQUIRED[k].missing)
+  const draftMissing = missingFor(DRAFT_FIELDS).map((k) => REQUIRED[k].name)
+  const publishMissing = missingFor(PUBLISH_FIELDS).map((k) => REQUIRED[k].name)
+  const draftErrs = draftMissing.length > 0 || !maxOk
+  const publishErrs = publishMissing.length > 0 || !maxOk
+  // Set when Publish / Save draft is pressed; from then on missing fields show red.
+  const [tried, setTried] = useState<'publish' | 'draft' | null>(null)
+  const bad = (k: Req) => !!tried && (tried === 'publish' ? PUBLISH_FIELDS : DRAFT_FIELDS).includes(k) && REQUIRED[k].missing
+  const redRing = '[&_input]:ring-2 [&_input]:ring-[#dc2626] [&_textarea]:ring-2 [&_textarea]:ring-[#dc2626]'
+  const Hint = ({ k }: { k: Req }) =>
+    bad(k) ? <p role="alert" className="mt-2 text-[13px] font-medium text-[#dc2626]">! {REQUIRED[k].hint}</p> : null
 
   function edit(ev: AdminEventOption | null, duplicate = false) {
     setSaved('')
     setError('')
+    setTried(null)
     if (!ev) {
       setF(blankEvent())
       setHighlights(blankHighlights())
@@ -364,13 +386,14 @@ function EventTab() {
   async function publish(e: FormEvent, mode: 'publish' | 'draft') {
     e.preventDefault()
     setSaved('')
+    setTried(mode)
     if (mode === 'publish' ? publishErrs : draftErrs) {
       return setError(
         maxBelowRegistered
           ? `Max runners can't be lower than the ${registered} already registered.`
-          : mode === 'publish'
-            ? 'Fill in title, date, meeting point, fee, at least one distance and a cover image.'
-            : 'A draft needs at least a title, date, meeting point and fee.',
+          : !maxFormatOk
+            ? 'Max runners must be a whole number, or left empty for no limit.'
+            : `Still needed: ${(mode === 'publish' ? publishMissing : draftMissing).join(', ')}.`,
       )
     }
     setError('')
@@ -452,21 +475,49 @@ function EventTab() {
         </div>
         <form noValidate onSubmit={(e) => publish(e, 'publish')} className="grid grid-cols-12 gap-x-6 gap-y-5">
           <div className="col-span-7 space-y-5">
-            <TextField label="Event title" value={f.title} onChange={set('title')} maxLength={80} />
+            <div>
+              <TextField label="Event title" value={f.title} onChange={set('title')} maxLength={80} className={cx(bad('title') && redRing)} />
+              <Hint k="title" />
+            </div>
             <div className="grid grid-cols-2 gap-4">
-              <TextField label="Date" type="date" value={f.date} onChange={set('date')} />
+              <div>
+                <TextField label="Date" type="date" value={f.date} onChange={set('date')} className={cx(bad('date') && redRing)} />
+                <Hint k="date" />
+              </div>
               <TextField label="Start time" type="time" value={f.time} onChange={set('time')} />
             </div>
-            <TextField label="Meeting point" value={f.place} onChange={set('place')} />
+            <div>
+              <TextField label="Meeting point" value={f.place} onChange={set('place')} className={cx(bad('place') && redRing)} />
+              <Hint k="place" />
+            </div>
             <TextField label="Map link (optional)" type="url" placeholder="https://maps.google.com/…" value={f.map} onChange={set('map')} />
-            <div className="grid grid-cols-3 gap-4">
-              {(['five', 'three'] as const).map((k) => (
-                <label key={k} className="flex h-14 cursor-pointer items-center gap-3 rounded-lg bg-band px-5 text-[15px]">
-                  <input type="checkbox" checked={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.checked })} className="h-4 w-4 accent-[#2b2b2b]" />
-                  {k === 'five' ? '5 KM' : '3 KM'}
-                </label>
-              ))}
-              <TextField label="" aria-label="Fee in rupees" inputMode="numeric" placeholder="Fee ₹" value={f.fee} onChange={set('fee')} className="[&>label]:hidden" />
+            <div>
+              <div className="grid grid-cols-3 gap-4">
+                {(['five', 'three'] as const).map((k) => (
+                  <label
+                    key={k}
+                    className={cx(
+                      'flex h-14 cursor-pointer items-center gap-3 rounded-lg bg-band px-5 text-[15px]',
+                      bad('distance') && 'ring-2 ring-[#dc2626]',
+                    )}
+                  >
+                    <input type="checkbox" checked={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.checked })} className="h-4 w-4 accent-[#2b2b2b]" />
+                    {k === 'five' ? '5 KM' : '3 KM'}
+                  </label>
+                ))}
+                <TextField
+                  label=""
+                  aria-label="Fee in rupees"
+                  inputMode="numeric"
+                  placeholder="Fee ₹"
+                  value={f.fee ? `₹${f.fee}` : ''}
+                  // Digits only, so "₹129", "129.00" or "129 " all become 129.
+                  onChange={(e) => setF({ ...f, fee: e.target.value.replace(/\.\d*$/, '').replace(/\D/g, '').slice(0, 6) })}
+                  className={cx('[&>label]:hidden', bad('fee') && redRing)}
+                />
+              </div>
+              <Hint k="distance" />
+              <Hint k="fee" />
             </div>
             <div>
               <label className="mb-2 block text-sm font-normal" htmlFor="details">
@@ -512,16 +563,19 @@ function EventTab() {
             </div>
           </div>
           <div className="col-span-5 space-y-5">
-            <ImagePicker
-              label="Cover image"
-              value={cover?.url ?? null}
-              onChange={(url, file) => {
-                setCover({ url, file })
-                setPaths((p) => ({ ...p, cover: undefined }))
-              }}
-              onError={setError}
-              crop={CROPS.cover}
-            />
+            <div className={cx(bad('cover') && '[&_label>span:nth-of-type(2)]:border-2 [&_label>span:nth-of-type(2)]:border-solid [&_label>span:nth-of-type(2)]:border-[#dc2626]')}>
+              <ImagePicker
+                label="Cover image"
+                value={cover?.url ?? null}
+                onChange={(url, file) => {
+                  setCover({ url, file })
+                  setPaths((p) => ({ ...p, cover: undefined }))
+                }}
+                onError={setError}
+                crop={CROPS.cover}
+              />
+              <Hint k="cover" />
+            </div>
             <div className="flex gap-5">
               <ImagePicker
                 label="Payment QR code"

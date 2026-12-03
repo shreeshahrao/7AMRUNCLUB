@@ -146,7 +146,7 @@ export function AdminNav() {
           type="button"
           onClick={() => {
             signOut()
-            navigate('/admin/login')
+            navigate('/')
           }}
           className="text-[15px] text-muted transition-colors hover:text-ink"
         >

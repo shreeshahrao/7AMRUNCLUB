@@ -14,10 +14,15 @@ export default function Login() {
   const next = params.get('next')
   const loginPhotos = useSitePhotos('login') // edited in Admin → Media
 
-  // Google sends everyone back here; admins go to the dashboard, runners to where they were headed.
+  // The one sign-in page for everyone. Google sends people back here, then admins go to
+  // the admin page they asked for (else the dashboard) and runners to where they were
+  // headed (else Profile). Only same-site paths are followed.
   useEffect(() => {
     if (!session) return
-    navigate(session.role === 'admin' ? '/admin' : (next ?? '/profile'), { replace: true })
+    const safe = next && next.startsWith('/') && !next.startsWith('//') ? next : null
+    const toAdmin = !!safe && safe.startsWith('/admin')
+    const target = session.role === 'admin' ? (toAdmin ? safe : '/admin') : safe && !toAdmin ? safe : '/profile'
+    navigate(target, { replace: true })
   }, [session, next, navigate])
 
   return (

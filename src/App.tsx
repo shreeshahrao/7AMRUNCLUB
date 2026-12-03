@@ -8,7 +8,6 @@ import Registration from './pages/Registration'
 import AdminEvents from './pages/admin/AdminEvents'
 import AdminMedia from './pages/admin/AdminMedia'
 import AdminRunners from './pages/admin/AdminRunners'
-import AdminLogin from './pages/auth/AdminLogin'
 import Login from './pages/auth/Login'
 import { useAuthReady, useSession } from './lib/session'
 
@@ -45,8 +44,11 @@ function RequireRunner({ children }: { children: ReactNode }) {
 function RequireAdmin({ children }: { children: ReactNode }) {
   const session = useSession()
   const ready = useAuthReady()
+  const { pathname, search } = useLocation()
   if (!ready) return null
-  if (!session || session.role !== 'admin') return <Navigate to="/admin/login" replace />
+  // One sign-in page for everyone; Login sends admins back here afterwards.
+  if (!session) return <Navigate to={`/login?next=${encodeURIComponent(pathname + search)}`} replace />
+  if (session.role !== 'admin') return <Navigate to="/profile" replace />
   return children
 }
 
@@ -65,7 +67,8 @@ export default function App() {
         {/* Hidden: runners use Google only. The pages are kept in src/pages/auth. */}
         <Route path="/forgot-password" element={<Navigate to="/login" replace />} />
         <Route path="/signup" element={<Navigate to="/login" replace />} />
-        <Route path="/admin/login" element={<AdminLogin />} />
+        {/* Admins use the same Google sign-in as runners; the old admin page is kept, unrouted. */}
+        <Route path="/admin/login" element={<Navigate to="/login?next=%2Fadmin" replace />} />
         <Route path="/admin" element={<RequireAdmin><AdminEvents /></RequireAdmin>} />
         <Route path="/admin/runners" element={<RequireAdmin><AdminRunners /></RequireAdmin>} />
         <Route path="/admin/media" element={<RequireAdmin><AdminMedia /></RequireAdmin>} />
