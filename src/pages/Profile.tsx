@@ -2,13 +2,33 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ProfileDialog, initialsOf } from '../components/ProfileDialog'
 import { Footer, Nav } from '../components/SiteChrome'
-import { Button, ButtonLink, Reveal, cx } from '../components/ui'
+import { ButtonLink, Reveal, cx } from '../components/ui'
 import { batchLabel, formatLongDate, formatPhone, type Status } from '../data/site'
 import { signOut } from '../lib/auth'
 import { useMyRegistrations } from '../lib/events'
 import { useCountUp, useInView } from '../lib/hooks'
 import { ageFrom, useProfileExtras } from '../lib/profile'
 import { reloadSession, useSession } from '../lib/session'
+
+/** One labelled detail on the runner card; empty ones nudge towards Edit profile. */
+function InfoTile({ label, value, href, className }: { label: string; value: string | null; href?: string; className?: string }) {
+  return (
+    <div className={cx('min-w-0 rounded-xl bg-band px-5 py-4', className)}>
+      <dt className="text-[11px] uppercase tracking-[0.18em] text-faint">{label}</dt>
+      <dd className="mt-1.5 truncate text-[17px]">
+        {value === null ? (
+          <span className="text-faint">Add in Edit profile</span>
+        ) : href ? (
+          <a href={href} className="underline-offset-4 hover:underline">
+            {value}
+          </a>
+        ) : (
+          value
+        )}
+      </dd>
+    </div>
+  )
+}
 
 export function StatusChip({ status }: { status: Status }) {
   return (
@@ -81,45 +101,73 @@ export default function Profile() {
 
         {/* 02 · Details */}
         <section className="bg-page py-16">
-          <div className="container-site flex items-center gap-8">
-            {/* Photo uploaded in Edit profile, else the runner's Google photo. */}
-            <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-full bg-line">
-              {extras?.avatarUrl ? (
-                <img src={extras.avatarUrl} alt={`${session.name}'s profile photo`} referrerPolicy="no-referrer" className="h-full w-full object-cover" />
-              ) : (
-                <span className="font-display text-[28px] font-semibold text-muted">{initials}</span>
-              )}
-            </div>
-            <div className="flex-1">
-              <p className="eyebrow">02 · Details</p>
-              <h2 className="mt-2 text-[30px] font-light">{session.name}</h2>
-              <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-1 text-[15px] text-muted">
-                <div><dt className="inline text-faint">Age </dt><dd className="inline">{age}</dd></div>
-                {extras?.dob && (
-                  <div><dt className="inline text-faint">Born </dt><dd className="inline">{formatLongDate(extras.dob)}</dd></div>
+          {/* Runner ID card: identity on the dark panel, contact details as tiles. */}
+          <div className="container-site grid grid-cols-12 gap-6">
+            <div className="relative col-span-4 flex flex-col overflow-hidden rounded-2xl bg-ink p-8 text-page">
+              <span aria-hidden="true" className="pointer-events-none absolute -bottom-8 -right-3 font-display text-[150px] font-semibold leading-none text-page/[0.06]">
+                7AM
+              </span>
+              <p className="eyebrow text-page/60">02 · Runner card</p>
+              {/* Photo uploaded in Edit profile, else the runner's Google photo. */}
+              <div className="mt-6 flex h-28 w-28 items-center justify-center overflow-hidden rounded-full bg-page/10 ring-4 ring-page/15">
+                {extras?.avatarUrl ? (
+                  <img src={extras.avatarUrl} alt={`${session.name}'s profile photo`} referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+                ) : (
+                  <span className="font-display text-[34px] font-semibold text-page/70">{initials}</span>
                 )}
+              </div>
+              <h2 className="mt-5 text-[32px] font-light capitalize leading-tight">{session.name}</h2>
+              <div className="mt-4 flex items-end gap-5">
+                <p className="font-display leading-none">
+                  <span className="text-[52px] font-semibold">{age}</span>
+                  <span className="ml-1.5 text-xs uppercase tracking-[0.18em] text-page/60">yrs</span>
+                </p>
                 {extras?.location && (
-                  <div><dt className="inline text-faint">Location </dt><dd className="inline">{extras.location}</dd></div>
+                  <p className="mb-1.5 flex items-center gap-1.5 text-sm text-page/80">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" stroke="currentColor" strokeWidth="1.6" />
+                      <circle cx="12" cy="9.5" r="2.5" stroke="currentColor" strokeWidth="1.6" />
+                    </svg>
+                    {extras.location}
+                  </p>
                 )}
-                <div><dt className="inline text-faint">Phone </dt><dd className="inline">+91 {formatPhone(session.phone)}</dd></div>
-                <div><dt className="inline text-faint">Email </dt><dd className="inline">{session.email}</dd></div>
-                {lastEmergency && (
-                  <div><dt className="inline text-faint">Emergency </dt><dd className="inline">+91 {formatPhone(lastEmergency)}</dd></div>
-                )}
+              </div>
+              <div className="relative mt-auto flex gap-3 pt-10">
+                <button
+                  type="button"
+                  disabled={!extras}
+                  onClick={() => setEditing(true)}
+                  className="h-11 flex-1 rounded-full bg-page px-5 text-sm font-medium text-ink transition-opacity hover:opacity-90 disabled:opacity-40"
+                >
+                  Edit profile
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    signOut()
+                    navigate('/')
+                  }}
+                  className="h-11 rounded-full border border-page/30 px-5 text-sm text-page transition-colors hover:bg-page/10"
+                >
+                  Log out
+                </button>
+              </div>
+            </div>
+
+            <div className="col-span-8 rounded-2xl border border-line p-8">
+              <p className="eyebrow">Details</p>
+              <dl className="mt-6 grid grid-cols-2 gap-4">
+                <InfoTile label="Born" value={extras?.dob ? formatLongDate(extras.dob) : null} />
+                <InfoTile label="Location" value={extras?.location ?? null} />
+                <InfoTile label="Phone" value={`+91 ${formatPhone(session.phone)}`} href={`tel:+91${session.phone}`} />
+                <InfoTile
+                  label="Emergency contact"
+                  value={lastEmergency ? `+91 ${formatPhone(lastEmergency)}` : null}
+                  href={lastEmergency ? `tel:+91${lastEmergency}` : undefined}
+                />
+                <InfoTile className="col-span-2" label="Email" value={session.email} href={`mailto:${session.email}`} />
               </dl>
             </div>
-            <Button variant="outline" disabled={!extras} onClick={() => setEditing(true)}>
-              Edit profile
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => {
-                signOut()
-                navigate('/')
-              }}
-            >
-              Log out
-            </Button>
           </div>
 
           <div ref={statsRef} className="container-site mt-12 grid grid-cols-3 gap-6">

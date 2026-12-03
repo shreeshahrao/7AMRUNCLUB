@@ -18,6 +18,8 @@ export interface EventSummary {
   cover: string
   registered: number
   maxRunners: number | null
+  /** The admin's "Registrations open" switch; missing on the sample runs (treated as open). */
+  registrationOpen?: boolean
   runners?: number
   /** Up to three highlights the admin adds when posting the run (shown only if present). */
   highlights?: Highlight[]

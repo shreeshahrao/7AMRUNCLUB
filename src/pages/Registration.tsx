@@ -1,6 +1,7 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { Footer, Nav } from '../components/SiteChrome'
+import { useSearchParams } from 'react-router'
 import { FormBanner, PhoneField, TextField } from '../components/forms'
 import { Button, ButtonLink, Chip, PageHeaderBand, PhotoVeil, cx } from '../components/ui'
 import {
@@ -16,7 +17,7 @@ import {
 } from '../data/site'
 import { useUpcomingEvent } from '../lib/events'
 import { useCountdown } from '../lib/hooks'
-import { submitRegistration } from '../lib/registrations'
+import { checkInvite, submitRegistration } from '../lib/registrations'
 import { useSession } from '../lib/session'
 
 const formatTime = (hhmm: string) =>
@@ -185,7 +186,22 @@ function RegistrationForm({ event }: { event: EventSummary }) {
   const [done, setDone] = useState(false)
   const [already, setAlready] = useState(false)
   const [banner, setBanner] = useState('')
-  const spotsLeft = event.maxRunners ? event.maxRunners - event.registered - (done && !already ? 1 : 0) : null
+  const spotsLeft = event.maxRunners ? Math.max(0, event.maxRunners - event.registered - (done && !already ? 1 : 0)) : null
+
+  // An admin's invite link (/register?invite=…) lets one runner in while the run is closed or full.
+  const inviteId = useSearchParams()[0].get('invite')
+  const [invite, setInvite] = useState<'none' | 'checking' | 'valid' | 'used' | 'invalid'>(inviteId ? 'checking' : 'none')
+  useEffect(() => {
+    if (!inviteId || !event.id) return
+    let live = true
+    checkInvite(inviteId, event.id).then((s) => live && setInvite(s))
+    return () => {
+      live = false
+    }
+  }, [inviteId, event.id])
+  const full = event.maxRunners !== null && event.registered >= event.maxRunners
+  const closed = event.registrationOpen === false || full
+  const locked = closed && invite !== 'valid' && !done
 
   const errors = {
     name: name.trim().length < 2 ? 'Enter your full name' : '',
@@ -211,6 +227,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
       emergency,
       km: distance,
       proof,
+      inviteId: invite === 'valid' && inviteId ? inviteId : undefined,
     })
     setBusy(false)
     if (res.ok) return setDone(true)
@@ -218,10 +235,13 @@ function RegistrationForm({ event }: { event: EventSummary }) {
       setAlready(true)
       return setDone(true)
     }
+    if (res.error === 'invite-used') setInvite('used')
     setBanner(
       res.error === 'closed'
         ? 'Registrations for this run are closed or it is full.'
-        : res.error === 'upload'
+        : res.error === 'invite-used'
+          ? 'This invite link has already been used. Ask the organiser for a new one.'
+          : res.error === 'upload'
           ? "Couldn't upload your payment screenshot. Check your internet and try again."
           : "Couldn't register you. Check your internet and try again.",
     )
@@ -244,16 +264,21 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                   <p className="mt-2 text-[15px] text-muted">{when}</p>
                   <p className="mt-3 text-sm text-muted">
                     Starts in <span className="font-display font-semibold text-ink">{countdown.label}</span>
-                    {spotsLeft !== null && (
-                      <>
-                        {' '}
-                        · <span className="font-display font-semibold text-ink">{spotsLeft}</span> spots left
-                      </>
+                    {closed ? (
+                      <> · {full ? 'Full' : 'Registrations closed'}</>
+                    ) : (
+                      spotsLeft !== null && (
+                        <>
+                          {' '}
+                          · <span className="font-display font-semibold text-ink">{spotsLeft}</span> spots left
+                        </>
+                      )
                     )}
                   </p>
                 </div>
               </div>
-              <div className="rounded-2xl bg-page p-6">
+              {/* No point showing how to pay when nobody can register. */}
+              {!locked && <div className="rounded-2xl bg-page p-6">
                 <StepLabel n={2}>Pay</StepLabel>
                 <div className="flex items-center gap-6">
                   <div className="rounded-lg border border-line p-3">
@@ -270,7 +295,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                     </a>
                   </div>
                 </div>
-              </div>
+              </div>}
               <div className="rounded-2xl bg-page p-6">
                 <p className="eyebrow mb-4 text-faint">Stay in the loop</p>
                 <CommunityLinks />
@@ -301,8 +326,33 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                     </ButtonLink>
                   </div>
                 </div>
+              ) : invite === 'checking' && closed ? (
+                <p className="py-10 text-center text-sm text-muted">Checking your invite…</p>
+              ) : locked ? (
+                <div className="animate-rise py-6">
+                  <p className="eyebrow text-faint">{full ? 'Run full' : 'Registrations closed'}</p>
+                  <h2 className="mt-4 text-[36px] font-light leading-tight">
+                    {full ? `${event.title} is full` : `Registrations for ${event.title} are closed`}
+                  </h2>
+                  <p className="mt-3 max-w-[460px] text-[15px] leading-6 text-muted">
+                    {invite === 'used'
+                      ? 'This invite link has already been used. Ask the organiser for a new one.'
+                      : invite === 'invalid'
+                        ? "This invite link isn't valid for this run. Ask the organiser for a new one."
+                        : 'Join the WhatsApp community to hear first when spots open up or the next run is posted.'}
+                  </p>
+                  <div className="mt-10">
+                    <CommunityLinks />
+                  </div>
+                </div>
               ) : (
                 <form noValidate onSubmit={onSubmit}>
+                  {closed && invite === 'valid' && (
+                    <p className="mb-8 rounded-lg bg-band px-5 py-4 text-sm">
+                      <span className="font-medium">You've been invited.</span> Registrations are {full ? 'full' : 'closed'}, but this link
+                      lets you register once.
+                    </p>
+                  )}
                   <StepLabel n={1}>Your details</StepLabel>
                   <div className="grid grid-cols-2 gap-x-4 gap-y-5">
                     <TextField label="Full name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} error={show('name')} />

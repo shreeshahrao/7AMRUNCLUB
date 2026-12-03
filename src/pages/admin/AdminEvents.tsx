@@ -3,22 +3,19 @@ import { useSearchParams } from 'react-router'
 import { AdminNav, Footer } from '../../components/SiteChrome'
 import { FormBanner, TextField } from '../../components/forms'
 import { Button, PageHeaderBand, cx } from '../../components/ui'
+import { batchLabel, formatDateTime, formatLongDate, formatPhone, payment, type Status } from '../../data/site'
+import { publicMediaUrl } from '../../lib/events'
 import {
-  batchLabel,
-  formatDateTime,
-  formatLongDate,
-  formatPhone,
-  nextEvent,
-  payment,
-  previousEvents,
-  type Status,
-} from '../../data/site'
-import {
+  createInvite,
   fetchAdminEvents,
+  fetchInvites,
   fetchRegistrants,
+  inviteLink,
+  revokeInvite,
   setRegistrationStatus,
   type AdminEventOption,
   type AdminRegistrant,
+  type Invite,
 } from '../../lib/registrations'
 import { supabase } from '../../lib/supabase'
 import { StatusChip } from '../Profile'
@@ -27,15 +24,47 @@ const Card = ({ children, className }: { children: ReactNode; className?: string
   <div className={cx('rounded-2xl bg-page p-10', className)}>{children}</div>
 )
 
+// What the public-media bucket accepts. SVG is turned into PNG first (QR codes often
+// come as SVG); the bucket itself never takes SVG, which can carry scripts.
+const EVENT_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic']
+const EVENT_IMAGE_MAX_BYTES = 15 * 1024 * 1024
+
+/** Renders an SVG to a PNG (longest side 1200px) so it can be uploaded. */
+async function svgToPng(file: File): Promise<File> {
+  const url = URL.createObjectURL(file)
+  try {
+    const img = new Image()
+    img.src = url
+    await img.decode()
+    const w = img.naturalWidth || 1024
+    const h = img.naturalHeight || 1024
+    const scale = 1200 / Math.max(w, h)
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(w * scale)
+    canvas.height = Math.round(h * scale)
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#ffffff' // QR codes need a solid background
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'))
+    if (!blob) throw new Error('svg conversion failed')
+    return new File([blob], file.name.replace(/\.svg$/i, '') + '.png', { type: 'image/png' })
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
 function ImagePicker({
   label,
   value,
   onChange,
+  onError,
   square,
 }: {
   label: string
   value: string | null
   onChange: (url: string, file: File) => void
+  onError: (message: string) => void
   square?: boolean
 }) {
   return (
@@ -51,11 +80,21 @@ function ImagePicker({
       </span>
       <input
         type="file"
-        accept="image/*"
+        accept={[...EVENT_IMAGE_TYPES, 'image/svg+xml'].join(',')}
         className="sr-only"
-        onChange={(e) => {
-          const f = e.target.files?.[0]
-          if (f) onChange(URL.createObjectURL(f), f)
+        onChange={async (e) => {
+          let f = e.target.files?.[0]
+          e.target.value = '' // so picking the same file again still fires
+          if (!f) return
+          try {
+            if (f.type === 'image/svg+xml') f = await svgToPng(f)
+          } catch {
+            return onError(`Couldn't read that SVG for the ${label.toLowerCase()}. Save it as PNG or JPG and try again.`)
+          }
+          if (!EVENT_IMAGE_TYPES.includes(f.type)) return onError(`The ${label.toLowerCase()} must be a JPG, PNG or WebP image.`)
+          if (f.size > EVENT_IMAGE_MAX_BYTES) return onError(`The ${label.toLowerCase()} is over 15 MB. Choose a smaller image.`)
+          onError('')
+          onChange(URL.createObjectURL(f), f)
         }}
       />
     </label>
@@ -71,57 +110,223 @@ async function uploadEventImage(file: File, kind: 'cover' | 'qr') {
   return path
 }
 
+/** One-person links that get past "Registrations closed" or a full run. */
+function InvitesCard({ eventId, closed }: { eventId: string; closed: boolean }) {
+  const [invites, setInvites] = useState<Invite[] | undefined>(undefined)
+  const [label, setLabel] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [copied, setCopied] = useState<string | null>(null)
+
+  const load = () =>
+    fetchInvites(eventId).then((rows) => {
+      if (rows === null) setError("Couldn't load invite links. Has the registration_invites migration been run?")
+      setInvites(rows ?? [])
+    })
+  useEffect(() => {
+    setInvites(undefined)
+    setError('')
+    load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when switching runs
+  }, [eventId])
+
+  async function copy(id: string) {
+    await navigator.clipboard.writeText(inviteLink(id))
+    setCopied(id)
+    window.setTimeout(() => setCopied((c) => (c === id ? null : c)), 2000)
+  }
+
+  async function create(e: FormEvent) {
+    e.preventDefault()
+    if (!label.trim()) return setError('Type who the link is for.')
+    setBusy(true)
+    setError('')
+    const id = await createInvite(eventId, label)
+    setBusy(false)
+    if (!id) return setError("Couldn't create the link. Check your internet and try again.")
+    setLabel('')
+    await load()
+    copy(id)
+  }
+
+  return (
+    <Card className="mt-6">
+      <div className="flex items-end justify-between gap-6">
+        <div>
+          <p className="eyebrow">Invite links</p>
+          <p className="mt-3 max-w-[560px] text-sm text-muted">
+            Let one person register even when registrations are closed or the run is full. Each link works once.
+            {closed ? '' : ' Registrations are open right now, so anyone can already register.'}
+          </p>
+        </div>
+        <form noValidate onSubmit={create} className="flex shrink-0 gap-3">
+          <input
+            aria-label="Who is this link for?"
+            placeholder="Who is it for? e.g. Priya"
+            maxLength={60}
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            className="h-12 w-64 rounded-lg bg-band px-4 text-sm font-normal outline-none placeholder:text-faint focus:ring-2 focus:ring-ink/60"
+          />
+          <Button type="submit" disabled={busy} className="h-12">
+            {busy ? 'Creating…' : 'Create invite link'}
+          </Button>
+        </form>
+      </div>
+      {error && (
+        <div className="mt-5">
+          <FormBanner>{error}</FormBanner>
+        </div>
+      )}
+      {invites === undefined ? (
+        <p className="py-6 text-sm text-muted">Loading invite links…</p>
+      ) : invites.length > 0 ? (
+        <table className="mt-6 w-full text-left text-sm">
+          <tbody className="divide-y divide-line">
+            {invites.map((i) => (
+              <tr key={i.id}>
+                <td className="py-3 font-medium">{i.label}</td>
+                <td className="py-3 text-muted">
+                  {i.usedAt ? `Used by ${i.usedBy ?? 'a runner'} · ${formatDateTime(i.usedAt)}` : `Not used yet · made ${formatDateTime(i.createdAt)}`}
+                </td>
+                <td className="py-3 text-right">
+                  {!i.usedAt && (
+                    <>
+                      <button type="button" onClick={() => copy(i.id)} className="mr-5 underline-offset-4 hover:underline">
+                        {copied === i.id ? '✓ Link copied' : 'Copy link'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (await revokeInvite(i.id)) load()
+                          else setError("Couldn't revoke that link. Try again.")
+                        }}
+                        className="text-muted underline-offset-4 hover:underline"
+                      >
+                        Revoke
+                      </button>
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        !error && <p className="mt-6 text-sm text-faint">No invite links for this run yet.</p>
+      )}
+    </Card>
+  )
+}
+
+const blankEvent = () => ({
+  title: '',
+  date: '',
+  time: '07:00',
+  place: '',
+  map: '',
+  five: true,
+  three: true,
+  fee: '',
+  details: '',
+  upi: payment.upiId,
+  max: '',
+  open: true,
+})
+const blankHighlights = () => [0, 1, 2].map(() => ({ title: '', detail: '' }))
+
 function EventTab() {
-  // Starts empty: nothing appears on the site until the admin publishes a run here.
-  const [f, setF] = useState({
-    title: '',
-    date: '',
-    time: '07:00',
-    place: '',
-    map: '',
-    five: true,
-    three: true,
-    fee: '',
-    details: '',
-    upi: payment.upiId,
-    max: '',
-    open: true,
-  })
-  const [cover, setCover] = useState<{ url: string; file: File } | null>(null)
+  // Opens the next upcoming run for editing (or a blank form when there is none).
+  const [f, setF] = useState(blankEvent)
+  const [cover, setCover] = useState<{ url: string; file?: File } | null>(null)
   // Up to three highlights for the Home card; rows left blank are not shown.
-  const [highlights, setHighlights] = useState(() => [0, 1, 2].map(() => ({ title: '', detail: '' })))
+  const [highlights, setHighlights] = useState(blankHighlights)
   const setHighlight = (i: number, key: 'title' | 'detail', value: string) =>
     setHighlights((h) => h.map((row, j) => (j === i ? { ...row, [key]: value } : row)))
-  const [qr, setQr] = useState<{ url: string; file: File } | null>(null)
-  // Set after the first save, so saving again updates the same run instead of adding another.
+  const [qr, setQr] = useState<{ url: string; file?: File } | null>(null)
+  // The run being edited; null for a new one. Saving updates it instead of adding another.
   const [eventId, setEventId] = useState<string | null>(null)
+  const [status, setStatus] = useState<'draft' | 'published' | null>(null)
   const [paths, setPaths] = useState<{ cover?: string; qr?: string }>({})
+  const [events, setEvents] = useState<AdminEventOption[] | undefined>(undefined)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState('')
   const [error, setError] = useState('')
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
+  const registered = events?.find((e) => e.id === eventId)?.registered ?? 0
   const feeOk = /^\d{1,6}$/.test(f.fee)
-  const maxOk = !f.max || /^[1-9]\d{0,4}$/.test(f.max)
+  const maxFormatOk = !f.max || /^[1-9]\d{0,4}$/.test(f.max)
+  // The limit can go up any time, but not below the runners already in.
+  const maxBelowRegistered = !!f.max && maxFormatOk && Number(f.max) < registered
+  const maxOk = maxFormatOk && !maxBelowRegistered
   // A draft still needs what the database requires; publishing also needs a distance and a cover.
   const draftErrs = !f.title.trim() || !f.date || !f.place.trim() || !feeOk || !maxOk
   const publishErrs = draftErrs || (!f.five && !f.three) || !cover
+
+  function edit(ev: AdminEventOption | null, duplicate = false) {
+    setSaved('')
+    setError('')
+    if (!ev) {
+      setF(blankEvent())
+      setHighlights(blankHighlights())
+      setCover(null)
+      setQr(null)
+      setPaths({})
+      setEventId(null)
+      setStatus(null)
+      return
+    }
+    setF({
+      title: ev.title,
+      date: duplicate ? '' : ev.date,
+      time: ev.startTime,
+      place: ev.meetingPoint,
+      map: ev.mapUrl ?? '',
+      five: ev.distances.includes(5),
+      three: ev.distances.includes(3),
+      fee: String(ev.feeInr),
+      details: ev.details,
+      upi: ev.upiId ?? '',
+      max: ev.maxRunners ? String(ev.maxRunners) : '',
+      open: ev.registrationOpen,
+    })
+    setHighlights([0, 1, 2].map((i) => ev.highlights[i] ?? { title: '', detail: '' }))
+    setCover(ev.coverPath ? { url: publicMediaUrl(ev.coverPath) } : null)
+    setQr(ev.qrPath ? { url: publicMediaUrl(ev.qrPath) } : null)
+    setPaths({ cover: ev.coverPath ?? undefined, qr: ev.qrPath ?? undefined })
+    setEventId(duplicate ? null : ev.id)
+    setStatus(duplicate ? null : ev.status)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const reloadEvents = () => fetchAdminEvents().then((es) => (setEvents(es), es))
+  useEffect(() => {
+    reloadEvents().then((es) => {
+      const today = new Date().toISOString().slice(0, 10)
+      const next = [...es].reverse().find((e) => e.date >= today)
+      if (next) edit(next)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on opening the tab
+  }, [])
 
   async function publish(e: FormEvent, mode: 'publish' | 'draft') {
     e.preventDefault()
     setSaved('')
     if (mode === 'publish' ? publishErrs : draftErrs) {
       return setError(
-        mode === 'publish'
-          ? 'Fill in title, date, meeting point, fee, at least one distance and a cover image.'
-          : 'A draft needs at least a title, date, meeting point and fee.',
+        maxBelowRegistered
+          ? `Max runners can't be lower than the ${registered} already registered.`
+          : mode === 'publish'
+            ? 'Fill in title, date, meeting point, fee, at least one distance and a cover image.'
+            : 'A draft needs at least a title, date, meeting point and fee.',
       )
     }
     setError('')
     setBusy(true)
     try {
       // Upload only images that changed since the last save.
-      const coverPath = cover && !paths.cover ? await uploadEventImage(cover.file, 'cover') : paths.cover
-      const qrPath = qr && !paths.qr ? await uploadEventImage(qr.file, 'qr') : paths.qr
+      const coverPath = cover?.file && !paths.cover ? await uploadEventImage(cover.file, 'cover') : paths.cover
+      const qrPath = qr?.file && !paths.qr ? await uploadEventImage(qr.file, 'qr') : paths.qr
       setPaths({ cover: coverPath, qr: qrPath })
       const row = {
         title: f.title.trim(),
@@ -148,31 +353,45 @@ function EventTab() {
       const { data, error: dbError } = await query
       if (dbError) throw dbError
       setEventId(data.id)
+      setStatus(row.status as 'draft' | 'published')
       setSaved(mode === 'publish' ? 'Event published — it now shows on Home' : 'Draft saved (not shown on Home)')
+      reloadEvents()
     } catch (err) {
       console.error(err)
       const msg = (err as { message?: string }).message ?? ''
       setError(
-        /highlights/.test(msg)
-          ? "The database isn't ready for highlights yet. Run the event_highlights migration in Supabase, then try again."
-          : /row-level security|permission/i.test(msg)
-            ? 'Only admins can save events. Sign in with an admin account.'
-            : "Couldn't save the event. Check your internet and try again.",
+        /mime type|file type|not supported/i.test(msg)
+          ? 'The cover or QR image must be a JPG, PNG or WebP. Choose it again in one of those formats.'
+          : /maximum allowed size|too large|exceeded/i.test(msg)
+            ? 'The cover or QR image is too large. Choose one under 15 MB.'
+            : /highlights/.test(msg)
+              ? "The database isn't ready for highlights yet. Run the event_highlights migration in Supabase, then try again."
+              : /row-level security|permission/i.test(msg)
+                ? 'Only admins can save events. Sign in with an admin account.'
+                : `Couldn't save the event: ${msg || 'check your internet and try again.'}`,
       )
     } finally {
       setBusy(false)
     }
   }
 
-  const events = [{ ...nextEvent, state: 'Upcoming' }, ...previousEvents.map((e) => ({ ...e, state: 'Past' }))]
+  const editing = events?.find((e) => e.id === eventId)
+  const today = new Date().toISOString().slice(0, 10)
   return (
     <>
       <Card>
         <div className="mb-8 flex items-end justify-between">
           <div>
-            <p className="eyebrow">Batch number · automatic</p>
-            <h2 className="mt-3 text-[48px] font-light leading-none tracking-[-0.025em]">Next event</h2>
+            <p className="eyebrow">
+              {editing ? `Batch ${batchLabel(editing.batch)} · ${editing.status === 'published' ? 'live on the site' : 'draft'}` : 'Batch number · automatic'}
+            </p>
+            <h2 className="mt-3 text-[48px] font-light leading-none tracking-[-0.025em]">{editing ? 'Edit event' : 'New event'}</h2>
           </div>
+          {eventId && (
+            <button type="button" onClick={() => edit(null)} className="mb-1 mr-auto ml-8 text-sm underline underline-offset-4">
+              + New event
+            </button>
+          )}
           <label className="flex cursor-pointer items-center gap-3 text-sm">
             Registrations open
             <input type="checkbox" checked={f.open} onChange={(e) => setF({ ...f, open: e.target.checked })} className="peer sr-only" />
@@ -245,6 +464,7 @@ function EventTab() {
                 setCover({ url, file })
                 setPaths((p) => ({ ...p, cover: undefined }))
               }}
+              onError={setError}
             />
             <div className="flex gap-5">
               <ImagePicker
@@ -254,17 +474,34 @@ function EventTab() {
                   setQr({ url, file })
                   setPaths((p) => ({ ...p, qr: undefined }))
                 }}
+                onError={setError}
                 square
               />
               <div className="flex-1 space-y-5">
                 <TextField label="UPI ID (optional)" value={f.upi} onChange={set('upi')} />
-                <TextField label="Max runners (optional)" inputMode="numeric" value={f.max} onChange={set('max')} />
+                <div>
+                  <TextField
+                    label="Max runners (optional)"
+                    inputMode="numeric"
+                    placeholder="No limit"
+                    value={f.max}
+                    onChange={(e) => setF({ ...f, max: e.target.value.replace(/\D/g, '') })}
+                    error={maxBelowRegistered ? `Can't be lower than the ${registered} already registered` : ''}
+                  />
+                  {eventId && !maxBelowRegistered && (
+                    <p className="mt-2 text-xs text-faint">
+                      {registered} registered
+                      {f.max && maxFormatOk ? ` · ${Math.max(0, Number(f.max) - registered)} spots left` : ''}
+                      {' · '}raise it any time
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
           </div>
           <div className="col-span-12 flex items-center gap-3 border-t border-line pt-6">
             <Button type="submit" arrow={!busy} disabled={busy}>
-              {busy ? 'Saving…' : 'Publish event'}
+              {busy ? 'Saving…' : status === 'published' ? 'Save changes' : 'Publish event'}
             </Button>
             <Button type="button" variant="outline" disabled={busy} onClick={(e) => publish(e, 'draft')}>
               Save draft
@@ -279,25 +516,43 @@ function EventTab() {
         </form>
       </Card>
 
+      {eventId && status === 'published' && <InvitesCard eventId={eventId} closed={!f.open || (!!f.max && registered >= Number(f.max))} />}
+
       <Card className="mt-6">
         <p className="eyebrow">All events</p>
-        <table className="mt-4 w-full text-left text-sm">
-          <tbody className="divide-y divide-line">
-            {events.map((e) => (
-              <tr key={e.batch}>
-                <td className="w-16 py-4 font-display text-2xl font-semibold text-numeral">{batchLabel(e.batch)}</td>
-                <td className="py-4">{e.title}</td>
-                <td className="py-4 text-muted">{formatLongDate(e.date)}</td>
-                <td className="py-4 text-muted">{e.distances.map((d) => `${d} KM`).join(' · ')}</td>
-                <td className="py-4 text-muted">{e.state}</td>
-                <td className="py-4 text-right">
-                  <button type="button" className="mr-5 underline-offset-4 hover:underline">Edit</button>
-                  <button type="button" className="underline-offset-4 hover:underline">Duplicate</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {events === undefined ? (
+          <p className="py-6 text-sm text-muted">Loading runs…</p>
+        ) : events.length === 0 ? (
+          <p className="py-6 text-sm text-muted">No runs yet. Fill in the form above to post the first one.</p>
+        ) : (
+          <table className="mt-4 w-full text-left text-sm">
+            <tbody className="divide-y divide-line">
+              {events.map((e) => (
+                <tr key={e.id} className={cx(e.id === eventId && 'bg-band')}>
+                  <td className="w-16 py-4 pl-2 font-display text-2xl font-semibold text-numeral">{batchLabel(e.batch)}</td>
+                  <td className="py-4">{e.title}</td>
+                  <td className="py-4 text-muted">{formatLongDate(e.date)}</td>
+                  <td className="py-4 text-muted">{e.distances.map((d) => `${d} KM`).join(' · ')}</td>
+                  <td className="py-4 text-muted">
+                    {e.registered}
+                    {e.maxRunners ? ` / ${e.maxRunners}` : ''} registered
+                  </td>
+                  <td className="py-4 text-muted">
+                    {e.status === 'draft' ? 'Draft' : e.date < today ? 'Past' : e.registrationOpen ? 'Upcoming' : 'Upcoming · closed'}
+                  </td>
+                  <td className="py-4 pr-2 text-right">
+                    <button type="button" onClick={() => edit(e)} className="mr-5 underline-offset-4 hover:underline">
+                      Edit
+                    </button>
+                    <button type="button" onClick={() => edit(e, true)} className="underline-offset-4 hover:underline">
+                      Duplicate
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </Card>
     </>
   )
@@ -578,10 +833,13 @@ export default function AdminEvents() {
       <AdminNav />
       <main>
         <PageHeaderBand
-          eyebrow={`${nextEvent.title} — Batch ${batchLabel(nextEvent.batch)}`}
+          eyebrow="Admin · 7AM Run Club"
           title={tab === 'event' ? 'Event & Registrations' : 'Registrations'}
-          description={tab === 'event' ? 'Publish the next run and keep its details up to date.' : 'Check payment screenshots and verify runners.'}
-          aside={<span className="font-display text-[120px] font-semibold leading-none text-numeral">{batchLabel(nextEvent.batch)}</span>}
+          description={
+            tab === 'event'
+              ? 'Publish runs, set how many can register and send invite links.'
+              : 'Check payment screenshots and verify runners.'
+          }
         />
         <section className="bg-band pb-28">
           <div className="container-site">{tab === 'event' ? <EventTab /> : <RegistrationsTab />}</div>

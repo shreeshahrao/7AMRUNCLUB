@@ -41,6 +41,7 @@ export async function fetchUpcomingEvent(): Promise<EventSummary | null> {
     cover: e.cover_path ? publicMediaUrl(e.cover_path) : stayTunedCover,
     registered: Number(counts?.[0]?.registered ?? 0),
     maxRunners: e.max_runners,
+    registrationOpen: e.registration_open,
     highlights,
   }
 }

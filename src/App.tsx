@@ -33,9 +33,10 @@ function ScrollToTop() {
 function RequireRunner({ children }: { children: ReactNode }) {
   const session = useSession()
   const ready = useAuthReady()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   if (!ready) return null
-  if (!session) return <Navigate to={`/login?next=${encodeURIComponent(pathname)}`} replace />
+  // Keep the query too, so an invite link (/register?invite=…) survives signing in.
+  if (!session) return <Navigate to={`/login?next=${encodeURIComponent(pathname + search)}`} replace />
   return children
 }
 
