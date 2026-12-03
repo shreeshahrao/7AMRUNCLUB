@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { AVATAR_MAX_BYTES, AVATAR_TYPES, MAX_AGE, MIN_AGE, saveProfile, type ProfileExtras } from '../lib/profile'
+import { AVATAR_MAX_BYTES, AVATAR_PICK_MAX_BYTES, AVATAR_TYPES, MAX_AGE, MIN_AGE, saveProfile, type ProfileExtras } from '../lib/profile'
+import { CROPS, CropDialog } from './CropDialog'
 import type { Session } from '../lib/session'
 import { FormBanner, PhoneField, TextField } from './forms'
 import { Button } from './ui'
@@ -59,11 +60,20 @@ export function ProfileDialog({
     return () => URL.revokeObjectURL(url)
   }, [photo])
 
+  // Picked and checked, waiting in the crop dialog. The cropped photo (512px) is what's
+  // uploaded, so it always fits the 1 MB limit even when the original is a large phone photo.
+  const [cropping, setCropping] = useState<File | null>(null)
   function pick(f?: File) {
     if (!f) return
     if (!AVATAR_TYPES.includes(f.type)) return setPhotoError('Choose a JPG, PNG or WebP photo.')
-    if (f.size > AVATAR_MAX_BYTES) return setPhotoError('That photo is over 1 MB. Choose a smaller one.')
+    if (f.size > AVATAR_PICK_MAX_BYTES) return setPhotoError('That photo is over 10 MB. Choose a smaller one.')
     setPhotoError('')
+    setCropping(f)
+  }
+  function cropped(f: File | null) {
+    setCropping(null)
+    if (!f) return
+    if (f.size > AVATAR_MAX_BYTES) return setPhotoError('That photo is over 1 MB. Choose a smaller one.')
     setPhoto(f)
   }
 
@@ -160,7 +170,7 @@ export function ProfileDialog({
                   Change photo
                 </Button>
                 <p className="mt-2 text-xs text-faint">
-                  {photo ? `${photo.name} · saves with your changes` : 'JPG, PNG or WebP · under 1 MB'}
+                  {photo ? 'Cropped · saves with your changes' : 'JPG, PNG or WebP · you can crop it'}
                 </p>
               </div>
               <input
@@ -168,8 +178,23 @@ export function ProfileDialog({
                 type="file"
                 accept={AVATAR_TYPES.join(',')}
                 className="sr-only"
-                onChange={(e) => pick(e.target.files?.[0] ?? undefined)}
+                onChange={(e) => {
+                  pick(e.target.files?.[0] ?? undefined)
+                  e.target.value = '' // so picking the same photo again still opens the cropper
+                }}
               />
+              {cropping && (
+                <CropDialog
+                  file={cropping}
+                  spec={CROPS.avatar}
+                  title="Profile photo"
+                  onDone={cropped}
+                  onUnreadable={() => {
+                    setCropping(null)
+                    setPhotoError("Couldn't read that photo. Choose a JPG, PNG or WebP.")
+                  }}
+                />
+              )}
             </div>
             {photoError && (
               <p role="alert" className="mt-2 text-[13px] font-medium text-[#dc2626]">! {photoError}</p>

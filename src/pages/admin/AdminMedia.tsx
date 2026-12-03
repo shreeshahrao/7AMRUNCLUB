@@ -1,232 +1,627 @@
-import { useRef, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router'
+import { CROPS, CropDialog } from '../../components/CropDialog'
 import { AdminNav, Footer } from '../../components/SiteChrome'
+import { FormBanner, TextField } from '../../components/forms'
 import { Button, PageHeaderBand, cx } from '../../components/ui'
-import { batchLabel, mediaLibrary, nextEvent, previousEvents } from '../../data/site'
+import { batchLabel, formatLongDate, type Distance } from '../../data/site'
+import {
+  SLOTS,
+  addSitePhoto,
+  deletePreviousEvent,
+  deleteSitePhoto,
+  fetchPreviousEvents,
+  fetchSlot,
+  savePreviousEvent,
+  updateSitePhoto,
+  type PreviousEvent,
+  type SitePhoto,
+  type Slot,
+} from '../../lib/content'
 
-type Item = (typeof mediaLibrary)[number]
-type Place = 'home' | 'galleryCarousel' | 'gallery'
-type Filter = Place | 'all'
+type Section = Slot | 'previous'
 
-const places: { key: Place; label: string }[] = [
-  { key: 'home', label: 'Home carousel' },
-  { key: 'galleryCarousel', label: 'Gallery carousel' },
+const SECTIONS: { key: Section; label: string }[] = [
+  { key: 'hero', label: 'Home hero' },
+  { key: 'home_carousel', label: 'Home carousel' },
+  { key: 'previous', label: 'Previous events' },
+  { key: 'gallery_carousel', label: 'Gallery carousel' },
   { key: 'gallery', label: 'Gallery' },
+  { key: 'login', label: 'Login slides' },
 ]
 
-/** Resize in the browser to max 2000px on the long edge, saved as WebP (~80%). */
-async function compress(file: File): Promise<string> {
-  const bitmap = await createImageBitmap(file)
-  const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(bitmap.width * scale)
-  canvas.height = Math.round(bitmap.height * scale)
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-  const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/webp', 0.8))
-  return URL.createObjectURL(blob ?? file)
+// Preview shape per place, matching how the site crops each one.
+const PREVIEW: Record<Slot, string> = {
+  hero: 'aspect-video',
+  home_carousel: 'aspect-video',
+  gallery_carousel: 'aspect-[21/9]',
+  gallery: 'aspect-[4/3]',
+  login: 'aspect-[4/5]',
 }
 
-export default function AdminMedia() {
-  const [items, setItems] = useState<Item[]>(mediaLibrary)
-  const [filter, setFilter] = useState<Filter>('home')
-  const [pending, setPending] = useState<File[]>([])
-  const [batch, setBatch] = useState<Record<Place, boolean>>({ home: false, galleryCarousel: false, gallery: true })
-  const [uploading, setUploading] = useState(false)
-  const [drag, setDrag] = useState(false)
-  const [confirm, setConfirm] = useState<Item | null>(null)
-  const dragId = useRef<number | null>(null)
+const FOCUS = [
+  { label: 'Top', value: 'center top' },
+  { label: 'Upper', value: 'center 30%' },
+  { label: 'Middle', value: 'center' },
+  { label: 'Lower', value: 'center 70%' },
+  { label: 'Bottom', value: 'center bottom' },
+]
+
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+const NOT_MIGRATED = "Media isn't connected to the database yet. Run the site_content migration in Supabase, then reload."
+
+const errorText = (err: unknown) => {
+  const msg = (err as { message?: string })?.message ?? ''
+  if (/read image|decode|source image/i.test(msg)) return "Couldn't read that image. Use a JPG, PNG or WebP."
+  if (/row-level security|permission/i.test(msg)) return 'Only admins can change media. Sign in with an admin account.'
+  return `Something went wrong: ${msg || 'check your internet and try again.'}`
+}
+
+function ConfirmDelete({ src, what, onYes, onNo }: { src: string; what: string; onYes: () => void; onNo: () => void }) {
+  return (
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/70" onClick={onNo}>
+      <div className="w-[420px] rounded-2xl bg-page p-8" onClick={(e) => e.stopPropagation()}>
+        <img src={src} alt="" className="aspect-[4/3] w-full rounded-lg object-cover" />
+        <h3 className="mt-5 text-2xl font-light">Delete this {what}?</h3>
+        <p className="mt-2 text-sm text-muted">It disappears from the site straight away. This can't be undone.</p>
+        <div className="mt-6 flex gap-3">
+          <Button onClick={onYes}>Delete</Button>
+          <Button variant="outline" onClick={onNo}>
+            Cancel
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Panel({ title, where, action, children }: { title: string; where: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="rounded-2xl bg-page p-10">
+      <div className="flex items-end justify-between gap-6">
+        <div>
+          <h2 className="text-[32px] font-light leading-tight">{title}</h2>
+          <p className="mt-1 text-sm text-muted">{where}</p>
+        </div>
+        {action}
+      </div>
+      {children}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// One place on the site (hero, carousels, gallery, login)
+
+function PhotoCard({
+  photo,
+  slot,
+  first,
+  last,
+  onMove,
+  onSaved,
+  onDelete,
+}: {
+  photo: SitePhoto
+  slot: Slot
+  first: boolean
+  last: boolean
+  onMove: (dir: -1 | 1) => void
+  onSaved: (p: SitePhoto) => void
+  onDelete: () => void
+}) {
+  const [caption, setCaption] = useState(photo.caption)
+  const [alt, setAlt] = useState(photo.alt)
+  const [position, setPosition] = useState(photo.position ?? 'center')
+  const [fit, setFit] = useState(photo.fit ?? 'cover')
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
+  const replace = useRef<HTMLInputElement>(null)
+  const dirty = caption !== photo.caption || alt !== photo.alt || position !== (photo.position ?? 'center') || fit !== (photo.fit ?? 'cover')
+  const carousel = slot === 'home_carousel' || slot === 'gallery_carousel'
+
+  async function save(file?: File) {
+    setBusy(true)
+    setNote('')
+    try {
+      onSaved(await updateSitePhoto(photo, { caption: caption.trim(), alt: alt.trim(), position, fit, file }))
+      setNote('✓ Saved')
+    } catch (err) {
+      setNote(errorText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-line p-4">
+      <div className={cx('relative overflow-hidden rounded-lg bg-band', PREVIEW[slot])}>
+        <img
+          src={photo.src}
+          alt={photo.alt}
+          style={{ objectPosition: position }}
+          className={cx('h-full w-full', fit === 'contain' ? 'object-contain' : 'object-cover')}
+        />
+      </div>
+      <div className="mt-4 space-y-3">
+        {slot !== 'hero' && (
+          <input
+            aria-label="Caption"
+            placeholder={slot === 'gallery_carousel' ? 'Caption, e.g. Kudla Run · World Heart Day' : 'Caption shown under the photo'}
+            maxLength={80}
+            value={caption}
+            onChange={(e) => setCaption(e.target.value)}
+            className="h-11 w-full rounded-lg bg-band px-4 text-sm outline-none placeholder:text-faint focus:ring-2 focus:ring-ink/60"
+          />
+        )}
+        <input
+          aria-label="Description for screen readers"
+          placeholder="Description (for screen readers)"
+          maxLength={200}
+          value={alt}
+          onChange={(e) => setAlt(e.target.value)}
+          className="h-11 w-full rounded-lg bg-band px-4 text-sm outline-none placeholder:text-faint focus:ring-2 focus:ring-ink/60"
+        />
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-faint">Focus</span>
+          {FOCUS.map((f) => (
+            <button
+              key={f.value}
+              type="button"
+              onClick={() => setPosition(f.value)}
+              className={cx(
+                'rounded-full border px-3 py-1 transition-colors',
+                position === f.value ? 'border-ink bg-ink text-page' : 'border-line hover:bg-pill',
+              )}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        {carousel && (
+          <label className="flex cursor-pointer items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={fit === 'contain'}
+              onChange={(e) => setFit(e.target.checked ? 'contain' : 'cover')}
+              className="h-4 w-4 accent-[#2b2b2b]"
+            />
+            Show the whole photo (for tall photos)
+          </label>
+        )}
+      </div>
+      <div className="mt-4 flex items-center gap-2">
+        <Button type="button" disabled={!dirty || busy} onClick={() => save()} className="h-10 px-5 text-sm">
+          {busy ? 'Saving…' : 'Save'}
+        </Button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => replace.current?.click()}
+          className="h-10 rounded-lg border border-line px-3 text-sm hover:bg-pill disabled:opacity-40"
+        >
+          Replace
+        </button>
+        <input
+          ref={replace}
+          type="file"
+          accept={IMAGE_TYPES.join(',')}
+          className="sr-only"
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            e.target.value = ''
+            if (f) save(f)
+          }}
+        />
+        <div className="ml-auto flex gap-1">
+          <button type="button" disabled={first || busy} onClick={() => onMove(-1)} aria-label="Move earlier" className="h-10 w-10 rounded-lg border border-line hover:bg-pill disabled:opacity-30">
+            ↑
+          </button>
+          <button type="button" disabled={last || busy} onClick={() => onMove(1)} aria-label="Move later" className="h-10 w-10 rounded-lg border border-line hover:bg-pill disabled:opacity-30">
+            ↓
+          </button>
+          <button type="button" disabled={busy} onClick={onDelete} aria-label="Delete photo" className="h-10 w-10 rounded-lg border border-line hover:bg-ink hover:text-page disabled:opacity-30">
+            ✕
+          </button>
+        </div>
+      </div>
+      {note && <p className={cx('mt-2 text-xs', note.startsWith('✓') ? 'text-muted' : 'font-medium text-[#dc2626]')}>{note}</p>}
+    </div>
+  )
+}
+
+function SlotManager({ slot }: { slot: Slot }) {
+  const meta = SLOTS.find((s) => s.key === slot)!
+  const [photos, setPhotos] = useState<SitePhoto[] | undefined>(undefined)
+  const [error, setError] = useState('')
+  const [progress, setProgress] = useState('')
+  const [confirm, setConfirm] = useState<SitePhoto | null>(null)
   const input = useRef<HTMLInputElement>(null)
 
-  const add = (files: FileList | null) => {
-    if (!files) return
-    setPending((p) => [...p, ...Array.from(files).filter((f) => f.type.startsWith('image/'))].slice(0, 30))
-  }
-  async function upload() {
-    if (!pending.length || !Object.values(batch).some(Boolean)) return
-    setUploading(true)
-    const urls = await Promise.all(pending.map(compress))
-    // supabase: upload each WebP to the public-media bucket, then insert rows into photos
-    const next = urls.map((src, i) => ({ id: Date.now() + i, src, caption: pending[i].name.replace(/\.[^.]+$/, ''), ...batch }))
-    setItems((it) => [...next, ...it])
-    setPending([])
-    setUploading(false)
-  }
-  const toggle = (id: number, key: Place) => setItems((it) => it.map((x) => (x.id === id ? { ...x, [key]: !x[key] } : x)))
-
-  const shown = filter === 'all' ? items : items.filter((x) => x[filter])
-  const canReorder = filter === 'home' || filter === 'galleryCarousel'
-
-  function onDrop(target: Item) {
-    const from = dragId.current
-    dragId.current = null
-    if (from === null || from === target.id) return
-    setItems((it) => {
-      const list = [...it]
-      const a = list.findIndex((x) => x.id === from)
-      const [moved] = list.splice(a, 1)
-      list.splice(list.findIndex((x) => x.id === target.id), 0, moved)
-      return list
+  useEffect(() => {
+    let live = true
+    setPhotos(undefined)
+    setError('')
+    fetchSlot(slot).then((rows) => {
+      if (!live) return
+      if (rows === null) setError(NOT_MIGRATED)
+      setPhotos(rows ?? [])
     })
+    return () => {
+      live = false
+    }
+  }, [slot])
+
+  async function add(files: File[]) {
+    const ok = files.filter((f) => IMAGE_TYPES.includes(f.type))
+    if (ok.length < files.length) setError('Some files were skipped: use JPG, PNG or WebP.')
+    else setError('')
+    let sort = Math.max(0, ...(photos ?? []).map((p) => p.sort))
+    for (const [i, f] of ok.entries()) {
+      setProgress(`Uploading ${i + 1} of ${ok.length}…`)
+      sort += 10
+      try {
+        const added = await addSitePhoto(slot, f, sort, { caption: '', alt: '' })
+        setPhotos((ps) => [...(ps ?? []), added])
+      } catch (err) {
+        setError(errorText(err))
+        break
+      }
+    }
+    setProgress('')
   }
 
+  async function move(index: number, dir: -1 | 1) {
+    if (!photos) return
+    const a = photos[index]
+    const b = photos[index + dir]
+    // Give every photo a distinct position first, then swap the two.
+    const sorts = photos.map((_, i) => (i + 1) * 10)
+    const list = [...photos]
+    list[index] = b
+    list[index + dir] = a
+    setPhotos(list.map((p, i) => ({ ...p, sort: sorts[i] })))
+    try {
+      await Promise.all(list.map((p, i) => (p.sort === sorts[i] ? null : updateSitePhoto(p, { sort: sorts[i] }))))
+    } catch (err) {
+      setError(errorText(err))
+      setPhotos(photos)
+    }
+  }
+
+  return (
+    <Panel
+      title={meta.label}
+      where={meta.where}
+      action={
+        <>
+          <Button disabled={!!progress || error === NOT_MIGRATED} onClick={() => input.current?.click()}>
+            {progress || '+ Add photos'}
+          </Button>
+          <input
+            ref={input}
+            type="file"
+            multiple
+            accept={IMAGE_TYPES.join(',')}
+            className="sr-only"
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? [])
+              e.target.value = ''
+              if (files.length) add(files)
+            }}
+          />
+        </>
+      }
+    >
+      {error && (
+        <div className="mt-6">
+          <FormBanner>{error}</FormBanner>
+        </div>
+      )}
+      {photos === undefined ? (
+        <p className="py-10 text-center text-sm text-muted">Loading photos…</p>
+      ) : photos.length === 0 ? (
+        error !== NOT_MIGRATED && <p className="py-10 text-center text-sm text-muted">No photos here yet. This part of the site is hidden until you add some.</p>
+      ) : (
+        <>
+          <p className="mt-6 text-xs text-faint">
+            {photos.length} photo{photos.length === 1 ? '' : 's'} · shown in this order · edit a caption or focus, then Save
+          </p>
+          <div className="mt-4 grid grid-cols-3 gap-5">
+            {photos.map((p, i) => (
+              <PhotoCard
+                key={p.id}
+                photo={p}
+                slot={slot}
+                first={i === 0}
+                last={i === photos.length - 1}
+                onMove={(dir) => move(i, dir)}
+                onSaved={(saved) => setPhotos((ps) => ps?.map((x) => (x.id === saved.id ? saved : x)))}
+                onDelete={() => setConfirm(p)}
+              />
+            ))}
+          </div>
+        </>
+      )}
+      {confirm && (
+        <ConfirmDelete
+          src={confirm.src}
+          what="photo"
+          onNo={() => setConfirm(null)}
+          onYes={async () => {
+            const target = confirm
+            setConfirm(null)
+            try {
+              await deleteSitePhoto(target)
+              setPhotos((ps) => ps?.filter((x) => x.id !== target.id))
+            } catch (err) {
+              setError(errorText(err))
+            }
+          }}
+        />
+      )}
+    </Panel>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Previous events (Home → "Previous Events")
+
+const blankForm = (batch: number) => ({ batch: String(batch), title: '', date: '', five: true, three: true, runners: '' })
+
+function EventEditor({
+  existing,
+  nextBatch,
+  onSaved,
+  onCancel,
+}: {
+  existing: PreviousEvent | null
+  nextBatch: number
+  onSaved: (e: PreviousEvent) => void
+  onCancel: () => void
+}) {
+  const [f, setF] = useState(() =>
+    existing
+      ? {
+          batch: String(existing.batch),
+          title: existing.title,
+          date: existing.date,
+          five: existing.distances.includes(5),
+          three: existing.distances.includes(3),
+          runners: String(existing.runners),
+        }
+      : blankForm(nextBatch),
+  )
+  const [cover, setCover] = useState<{ url: string; file?: File } | null>(existing ? { url: existing.cover } : null)
+  const [cropping, setCropping] = useState<File | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const file = useRef<HTMLInputElement>(null)
+
+  async function save() {
+    const batch = Number(f.batch)
+    const runners = Number(f.runners || 0)
+    if (!f.title.trim() || !f.date || !(batch > 0) || (!f.five && !f.three) || !(runners >= 0) || !cover) {
+      return setError('Fill in batch, title, date, at least one distance and a cover photo.')
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const distances = [...(f.five ? [5] : []), ...(f.three ? [3] : [])] as Distance[]
+      onSaved(await savePreviousEvent(existing, { batch, title: f.title, date: f.date, distances, runners }, cover.file ?? null))
+    } catch (err) {
+      setError(errorText(err))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mt-6 grid grid-cols-12 gap-6 rounded-xl border border-ink p-6">
+      <div className="col-span-4">
+        <button
+          type="button"
+          onClick={() => file.current?.click()}
+          className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg border border-dashed border-faint bg-band text-sm text-faint hover:border-ink"
+        >
+          {cover ? <img src={cover.url} alt="" className="h-full w-full object-cover" /> : '↑ Cover photo'}
+        </button>
+        <input
+          ref={file}
+          type="file"
+          accept={IMAGE_TYPES.join(',')}
+          className="sr-only"
+          onChange={(e) => {
+            const picked = e.target.files?.[0]
+            e.target.value = ''
+            if (!picked) return
+            if (!IMAGE_TYPES.includes(picked.type)) return setError('Use a JPG, PNG or WebP cover photo.')
+            setCropping(picked)
+          }}
+        />
+        {cropping && (
+          <CropDialog
+            file={cropping}
+            spec={CROPS.cover}
+            title="Event cover"
+            onDone={(cropped) => {
+              setCropping(null)
+              if (cropped) setCover({ url: URL.createObjectURL(cropped), file: cropped })
+            }}
+            onUnreadable={() => {
+              setCropping(null)
+              setError("Couldn't read that image. Use a JPG, PNG or WebP.")
+            }}
+          />
+        )}
+      </div>
+      <div className="col-span-8 grid grid-cols-6 gap-4">
+        <TextField className="col-span-1" label="Batch" inputMode="numeric" value={f.batch} onChange={(e) => setF({ ...f, batch: e.target.value.replace(/\D/g, '') })} />
+        <TextField className="col-span-5" label="Title" maxLength={80} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+        <TextField className="col-span-2" label="Date" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
+        <TextField className="col-span-2" label="Runners" inputMode="numeric" value={f.runners} onChange={(e) => setF({ ...f, runners: e.target.value.replace(/\D/g, '') })} />
+        <div className="col-span-2">
+          <p className="mb-2 text-sm">Distances</p>
+          <div className="flex h-14 items-center gap-4">
+            {(['five', 'three'] as const).map((k) => (
+              <label key={k} className="flex cursor-pointer items-center gap-2 text-sm">
+                <input type="checkbox" checked={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.checked })} className="h-4 w-4 accent-[#2b2b2b]" />
+                {k === 'five' ? '5 KM' : '3 KM'}
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className="col-span-6 flex items-center gap-3">
+          <Button onClick={save} disabled={busy}>
+            {busy ? 'Saving…' : existing ? 'Save changes' : 'Add event'}
+          </Button>
+          <Button variant="outline" onClick={onCancel} disabled={busy}>
+            Cancel
+          </Button>
+          {error && <p className="text-sm font-medium text-[#dc2626]">{error}</p>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function PreviousEventsManager() {
+  const [events, setEvents] = useState<PreviousEvent[] | undefined>(undefined)
+  const [error, setError] = useState('')
+  const [editing, setEditing] = useState<PreviousEvent | 'new' | null>(null)
+  const [confirm, setConfirm] = useState<PreviousEvent | null>(null)
+
+  useEffect(() => {
+    fetchPreviousEvents().then((rows) => {
+      if (rows === null) setError(NOT_MIGRATED)
+      setEvents(rows ?? [])
+    })
+  }, [])
+
+  const sorted = (list: PreviousEvent[]) => [...list].sort((a, b) => b.date.localeCompare(a.date))
+  const nextBatch = Math.max(0, ...(events ?? []).map((e) => e.batch)) + 1
+
+  return (
+    <Panel
+      title="Previous events"
+      where='The "Previous Events" cards on Home, newest first'
+      action={
+        <Button disabled={editing !== null || error === NOT_MIGRATED} onClick={() => setEditing('new')}>
+          + Add previous event
+        </Button>
+      }
+    >
+      {error && (
+        <div className="mt-6">
+          <FormBanner>{error}</FormBanner>
+        </div>
+      )}
+      {editing === 'new' && (
+        <EventEditor
+          existing={null}
+          nextBatch={nextBatch}
+          onCancel={() => setEditing(null)}
+          onSaved={(e) => {
+            setEvents((es) => sorted([...(es ?? []), e]))
+            setEditing(null)
+          }}
+        />
+      )}
+      {events === undefined ? (
+        <p className="py-10 text-center text-sm text-muted">Loading events…</p>
+      ) : events.length === 0 ? (
+        error !== NOT_MIGRATED && <p className="py-10 text-center text-sm text-muted">No previous events. The section is hidden on Home until you add one.</p>
+      ) : (
+        <div className="mt-6 divide-y divide-line">
+          {events.map((e) =>
+            editing !== 'new' && editing?.id === e.id ? (
+              <EventEditor
+                key={e.id}
+                existing={e}
+                nextBatch={nextBatch}
+                onCancel={() => setEditing(null)}
+                onSaved={(saved) => {
+                  setEvents((es) => sorted((es ?? []).map((x) => (x.id === saved.id ? saved : x))))
+                  setEditing(null)
+                }}
+              />
+            ) : (
+              <div key={e.id} className="flex items-center gap-6 py-4">
+                <img src={e.cover} alt="" className="aspect-[4/3] w-28 rounded-lg object-cover" />
+                <span className="w-12 font-display text-2xl font-semibold text-numeral">{batchLabel(e.batch)}</span>
+                <div className="flex-1">
+                  <p className="text-[17px]">{e.title}</p>
+                  <p className="mt-1 text-sm text-muted">
+                    {formatLongDate(e.date)} · {e.distances.map((d) => `${d} KM`).join(' · ')} · {e.runners} runners
+                  </p>
+                </div>
+                <button type="button" disabled={editing !== null} onClick={() => setEditing(e)} className="text-sm underline-offset-4 hover:underline disabled:opacity-40">
+                  Edit
+                </button>
+                <button type="button" disabled={editing !== null} onClick={() => setConfirm(e)} className="text-sm text-muted underline-offset-4 hover:underline disabled:opacity-40">
+                  Delete
+                </button>
+              </div>
+            ),
+          )}
+        </div>
+      )}
+      {confirm && (
+        <ConfirmDelete
+          src={confirm.cover}
+          what="event"
+          onNo={() => setConfirm(null)}
+          onYes={async () => {
+            const target = confirm
+            setConfirm(null)
+            try {
+              await deletePreviousEvent(target)
+              setEvents((es) => es?.filter((x) => x.id !== target.id))
+            } catch (err) {
+              setError(errorText(err))
+            }
+          }}
+        />
+      )}
+    </Panel>
+  )
+}
+
+// ---------------------------------------------------------------------------
+
+export default function AdminMedia() {
+  const [params, setParams] = useSearchParams()
+  const section = (SECTIONS.find((s) => s.key === params.get('section'))?.key ?? 'hero') as Section
   return (
     <>
       <AdminNav />
       <main>
         <PageHeaderBand
-          eyebrow={`${nextEvent.title} — Batch ${batchLabel(nextEvent.batch)}`}
-          title="Photo Upload"
-          description="Choose what appears on the Home carousel, the Gallery carousel and the Gallery."
-          aside={<span className="font-display text-[120px] font-semibold leading-none text-numeral">{batchLabel(nextEvent.batch)}</span>}
+          eyebrow="Admin · 7AM Run Club"
+          title="Media"
+          description="Every photo on Home, Gallery and Login: add, replace, reorder, caption or delete. Changes go live straight away."
         />
         <section className="bg-band pb-28">
           <div className="container-site space-y-6">
-            {/* Upload panel */}
-            <div className="rounded-2xl bg-page p-10">
-              <button
-                type="button"
-                onClick={() => input.current?.click()}
-                onDragOver={(e) => {
-                  e.preventDefault()
-                  setDrag(true)
-                }}
-                onDragLeave={() => setDrag(false)}
-                onDrop={(e: DragEvent) => {
-                  e.preventDefault()
-                  setDrag(false)
-                  add(e.dataTransfer.files)
-                }}
-                className={cx(
-                  'flex h-44 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed transition-colors',
-                  drag ? 'border-ink bg-band' : 'border-faint hover:border-ink',
-                )}
-              >
-                <span className="text-[15px]">↑ Drag photos here or browse</span>
-                <span className="text-xs text-faint">Up to 30 at once · JPG, PNG, WebP, HEIC · resized to 2000px WebP in your browser</span>
-              </button>
-              <input ref={input} type="file" multiple accept="image/*" className="sr-only" onChange={(e) => add(e.target.files)} />
-
-              {pending.length > 0 && (
-                <div className="mt-6 grid grid-cols-8 gap-3">
-                  {pending.map((f, i) => (
-                    <div key={f.name + i} className="aspect-square overflow-hidden rounded-lg bg-band">
-                      <img src={URL.createObjectURL(f)} alt={f.name} className="h-full w-full object-cover" />
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="mt-6 flex flex-wrap items-center gap-6">
-                <label className="flex items-center gap-3 text-sm">
-                  Event
-                  <select className="h-12 rounded-lg bg-band px-4 font-normal outline-none">
-                    {[nextEvent, ...previousEvents].map((e) => (
-                      <option key={e.batch}>{e.title} · Batch {batchLabel(e.batch)}</option>
-                    ))}
-                  </select>
-                </label>
-                {places.map((p) => (
-                  <label key={p.key} className="flex cursor-pointer items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={batch[p.key]}
-                      onChange={(e) => setBatch({ ...batch, [p.key]: e.target.checked })}
-                      className="h-4 w-4 accent-[#2b2b2b]"
-                    />
-                    {p.label}
-                  </label>
-                ))}
-                <Button
-                  onClick={upload}
-                  disabled={!pending.length || uploading || !Object.values(batch).some(Boolean)}
-                  arrow={!uploading}
-                  className="ml-auto"
+            <div className="flex flex-wrap gap-2">
+              {SECTIONS.map((s) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  onClick={() => setParams({ section: s.key }, { replace: true })}
+                  className={cx(
+                    'rounded-full border px-5 py-2 text-sm transition-colors',
+                    section === s.key ? 'border-ink bg-ink text-page' : 'border-line bg-page text-ink/80 hover:bg-pill',
+                  )}
                 >
-                  {uploading ? 'Uploading…' : pending.length ? `Upload ${pending.length} photo${pending.length > 1 ? 's' : ''}` : 'Upload photos'}
-                </Button>
-              </div>
+                  {s.label}
+                </button>
+              ))}
             </div>
-
-            {/* Library */}
-            <div className="rounded-2xl bg-page p-10">
-              <div className="flex items-center gap-2">
-                {[...places, { key: 'all' as const, label: 'All' }].map((p) => (
-                  <button
-                    key={p.key}
-                    type="button"
-                    onClick={() => setFilter(p.key)}
-                    className={cx(
-                      'rounded-full border px-4 py-1.5 text-xs font-normal transition-colors',
-                      filter === p.key ? 'border-ink bg-ink text-page' : 'border-line text-ink/80 hover:bg-pill',
-                    )}
-                  >
-                    {p.label} ({p.key === 'all' ? items.length : items.filter((x) => x[p.key]).length})
-                  </button>
-                ))}
-                {canReorder && <span className="ml-auto text-xs text-faint">Drag ⠿ to reorder this carousel</span>}
-              </div>
-              <div className="mt-6 grid grid-cols-6 gap-4">
-                {shown.map((x) => (
-                  <div
-                    key={x.id}
-                    draggable={canReorder}
-                    onDragStart={() => (dragId.current = x.id)}
-                    onDragOver={(e) => canReorder && e.preventDefault()}
-                    onDrop={() => onDrop(x)}
-                    className="group animate-rise"
-                  >
-                    <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-band">
-                      <img src={x.src} alt={x.caption} className="h-full w-full object-cover" />
-                      {canReorder && <span className="absolute left-2 top-2 cursor-grab rounded bg-page/90 px-1.5 text-xs">⠿</span>}
-                      <button
-                        type="button"
-                        onClick={() => setConfirm(x)}
-                        aria-label={`Delete ${x.caption}`}
-                        className="absolute right-2 top-2 h-7 w-7 rounded-full bg-page/90 text-sm opacity-0 transition-opacity group-hover:opacity-100"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                    <p className="mt-2 truncate text-xs">{x.caption}</p>
-                    <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-muted">
-                      {places.map((p) => (
-                        <label key={p.key} className="flex cursor-pointer items-center gap-1">
-                          <input type="checkbox" checked={x[p.key]} onChange={() => toggle(x.id, p.key)} className="h-3 w-3 accent-[#2b2b2b]" />
-                          {p.key === 'home' ? 'Home' : p.key === 'galleryCarousel' ? 'G-carousel' : 'Gallery'}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              {shown.length === 0 && <p className="py-10 text-center text-sm text-muted">No photos here yet.</p>}
-            </div>
+            {section === 'previous' ? <PreviousEventsManager /> : <SlotManager key={section} slot={section} />}
           </div>
         </section>
       </main>
       <Footer />
-
-      {confirm && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/70" onClick={() => setConfirm(null)}>
-          <div className="w-[420px] rounded-2xl bg-page p-8" onClick={(e) => e.stopPropagation()}>
-            <img src={confirm.src} alt="" className="aspect-[4/3] w-full rounded-lg object-cover" />
-            <h3 className="mt-5 text-2xl font-light">Delete this photo?</h3>
-            <p className="mt-2 text-sm text-muted">It will be removed from the site and from storage. This can't be undone.</p>
-            <div className="mt-6 flex gap-3">
-              <Button
-                onClick={() => {
-                  setItems((it) => it.filter((x) => x.id !== confirm.id))
-                  setConfirm(null)
-                }}
-              >
-                Delete
-              </Button>
-              <Button variant="outline" onClick={() => setConfirm(null)}>
-                Cancel
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
     </>
   )
 }

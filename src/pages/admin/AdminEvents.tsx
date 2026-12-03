@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
+import { CROPS, CropDialog, type CropSpec } from '../../components/CropDialog'
 import { AdminNav, Footer } from '../../components/SiteChrome'
 import { FormBanner, TextField } from '../../components/forms'
 import { Button, PageHeaderBand, cx } from '../../components/ui'
@@ -59,15 +60,34 @@ function ImagePicker({
   value,
   onChange,
   onError,
+  crop,
   square,
 }: {
   label: string
   value: string | null
   onChange: (url: string, file: File) => void
   onError: (message: string) => void
+  crop: CropSpec
   square?: boolean
 }) {
+  // Picked and checked, waiting in the crop dialog.
+  const [pending, setPending] = useState<File | null>(null)
+  const accept = (f: File) => {
+    setPending(null)
+    onChange(URL.createObjectURL(f), f)
+  }
   return (
+    <>
+    {pending && (
+      <CropDialog
+        file={pending}
+        spec={crop}
+        title={label}
+        onDone={(cropped) => (cropped ? accept(cropped) : setPending(null))}
+        // e.g. HEIC outside Safari: the bucket takes it, so upload it uncropped.
+        onUnreadable={() => accept(pending)}
+      />
+    )}
     <label className="block cursor-pointer">
       <span className="mb-2 block text-sm font-normal">{label}</span>
       <span
@@ -94,10 +114,11 @@ function ImagePicker({
           if (!EVENT_IMAGE_TYPES.includes(f.type)) return onError(`The ${label.toLowerCase()} must be a JPG, PNG or WebP image.`)
           if (f.size > EVENT_IMAGE_MAX_BYTES) return onError(`The ${label.toLowerCase()} is over 15 MB. Choose a smaller image.`)
           onError('')
-          onChange(URL.createObjectURL(f), f)
+          setPending(f)
         }}
       />
     </label>
+    </>
   )
 }
 
@@ -465,6 +486,7 @@ function EventTab() {
                 setPaths((p) => ({ ...p, cover: undefined }))
               }}
               onError={setError}
+              crop={CROPS.cover}
             />
             <div className="flex gap-5">
               <ImagePicker
@@ -475,6 +497,7 @@ function EventTab() {
                   setPaths((p) => ({ ...p, qr: undefined }))
                 }}
                 onError={setError}
+                crop={CROPS.qr}
                 square
               />
               <div className="flex-1 space-y-5">

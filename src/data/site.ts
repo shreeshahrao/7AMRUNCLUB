@@ -305,11 +305,6 @@ export const profileBanner = img('carousel-sunny-group.jpg')
 
 export type Status = 'pending' | 'verified' | 'rejected'
 
-export const mediaLibrary: { id: number; src: string; caption: string; home: boolean; galleryCarousel: boolean; gallery: boolean }[] = [
-  ...homeCarousel.map((p, i) => ({ id: i + 1, src: p.src, caption: p.caption, home: true, galleryCarousel: false, gallery: true })),
-  ...galleryCarousel.map((p, i) => ({ id: i + 10, src: p.src, caption: p.caption, home: false, galleryCarousel: true, gallery: true })),
-  ...galleryPhotos.map((p, i) => ({ id: i + 20, src: p.src, caption: p.caption, home: false, galleryCarousel: false, gallery: true })),
-]
 
 export const formatPhone = (d: string) => (d.length === 10 ? `${d.slice(0, 5)} ${d.slice(5)}` : d)
 

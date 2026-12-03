@@ -5,15 +5,13 @@ import {
   batchLabel,
   formatDay,
   formatLongDate,
-  heroPhotos,
-  homeCarousel,
   instagramUrl,
   stayTunedCover,
-  previousEvents,
   tagline,
   type EventSummary,
   type Photo,
 } from '../data/site'
+import { usePreviousEvents, useSitePhotos } from '../lib/content'
 import { useUpcomingEvent } from '../lib/events'
 import { useCountUp, useCountdown, useInView } from '../lib/hooks'
 
@@ -48,12 +46,13 @@ function useAutoplay(count: number, ms: number, paused: boolean) {
 }
 
 function CrossfadePhotos({ photos, className }: { photos: Photo[]; className?: string }) {
-  const [active] = useAutoplay(photos.length, 6000, false)
+  const [rawActive] = useAutoplay(photos.length, 6000, false)
+  const active = photos.length ? rawActive % photos.length : 0
   return (
     <div className={cx('absolute inset-0 overflow-hidden', className)}>
       {photos.map((p, i) => (
         <img
-          key={p.src}
+          key={`${i}-${p.src}`}
           src={p.src}
           alt={p.alt}
           style={{ objectPosition: p.position, transformOrigin: p.position }}
@@ -68,6 +67,7 @@ function CrossfadePhotos({ photos, className }: { photos: Photo[]; className?: s
 }
 
 function Hero({ upcoming }: { upcoming: Upcoming }) {
+  const heroPhotos = useSitePhotos('hero') // edited in Admin → Media
   return (
     <section className="relative flex min-h-[max(100svh,760px)] items-center justify-center overflow-hidden bg-band py-32">
       <CrossfadePhotos photos={heroPhotos} />
@@ -125,10 +125,14 @@ function RoundButton({ dir, onClick }: { dir: 'prev' | 'next'; onClick: () => vo
 
 /** "01 · Moments": a carousel of large photos, never a list of rows. */
 function Moments() {
+  const homeCarousel = useSitePhotos('home_carousel') // edited in Admin → Media
   const [paused, setPaused] = useState(false)
-  const [active, setActive] = useAutoplay(homeCarousel.length, 5000, paused)
   const n = homeCarousel.length
-  const next = (active + 1) % n
+  const [rawActive, setActive] = useAutoplay(n, 5000, paused)
+  // The list can shrink after an edit; keep the index inside it.
+  const active = n ? rawActive % n : 0
+  const next = n ? (active + 1) % n : 0
+  if (n === 0) return null
   const pad = (v: number) => String(v).padStart(2, '0')
   return (
     <section id="moments" className="bg-page py-28">
@@ -157,7 +161,7 @@ function Moments() {
                 p.fit === 'contain' ? (
                   // Tall photo: show it whole over a blurred, dimmed copy that fills the sides.
                   <div
-                    key={p.src}
+                    key={`${i}-${p.src}`}
                     className={cx('absolute inset-0 transition-opacity duration-700', i === active ? 'opacity-100' : 'opacity-0')}
                   >
                     <img src={p.src} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl brightness-75" />
@@ -165,7 +169,7 @@ function Moments() {
                   </div>
                 ) : (
                   <img
-                    key={p.src}
+                    key={`${i}-${p.src}`}
                     src={p.src}
                     alt={p.alt}
                     style={{ objectPosition: p.position }}
@@ -187,7 +191,7 @@ function Moments() {
             <div className="mt-4 flex gap-2" aria-hidden="true">
               {homeCarousel.map((p, i) => (
                 <span
-                  key={p.src}
+                  key={`${i}-${p.src}`}
                   className={cx('h-1.5 rounded-full transition-all duration-300', i === active ? 'w-6 bg-ink' : 'w-1.5 bg-line')}
                 />
               ))}
@@ -246,13 +250,15 @@ function PreviousEventCard({ event, index }: { event: EventSummary; index: numbe
 }
 
 function PreviousEvents() {
+  const previousEvents = usePreviousEvents() // edited in Admin → Media
+  if (previousEvents.length === 0) return null
   return (
     <section className="bg-band py-28">
       <div className="container-site">
         <SectionHeader eyebrow="02 · Archive" title="Previous Events" />
         <div className="grid grid-cols-3 gap-6">
           {previousEvents.map((e, i) => (
-            <PreviousEventCard key={e.batch} event={e} index={i} />
+            <PreviousEventCard key={`${e.batch}-${e.title}`} event={e} index={i} />
           ))}
         </div>
       </div>

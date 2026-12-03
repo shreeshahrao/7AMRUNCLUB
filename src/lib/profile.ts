@@ -16,7 +16,8 @@ type SaveResult = { ok: true } | { ok: false; error: 'not-migrated' | 'upload' |
 export const MIN_AGE = 16
 export const MAX_AGE = 90
 export const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp']
-export const AVATAR_MAX_BYTES = 1024 * 1024 // 1 MB, matching the avatars bucket's limit
+export const AVATAR_MAX_BYTES = 1024 * 1024 // 1 MB, matching the avatars bucket's limit (checked after cropping)
+export const AVATAR_PICK_MAX_BYTES = 10 * 1024 * 1024 // originals; cropping shrinks them to well under 1 MB
 
 /** Whole years between dob and today. */
 export function ageFrom(dob: string) {

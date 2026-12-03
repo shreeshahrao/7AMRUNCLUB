@@ -15,11 +15,14 @@ function PhotoPanel({
   subline: ReactNode
   tag?: ReactNode
 }) {
-  const [active, setActive] = useState(0)
+  const [rawActive, setActive] = useState(0)
   useEffect(() => {
+    if (photos.length < 2) return
     const id = window.setInterval(() => setActive((v) => (v + 1) % photos.length), 6000)
     return () => window.clearInterval(id)
   }, [photos.length])
+  // Photos come from Admin → Media and can change in number; stay inside the list.
+  const active = photos.length ? rawActive % photos.length : 0
   return (
     <div className="relative overflow-hidden bg-ink">
       {photos.map((p, i) => (

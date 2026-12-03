@@ -4,8 +4,8 @@ import { AuthLayout, FormIntro } from '../../components/AuthLayout'
 import { GoogleButton, OrDivider } from '../../components/GoogleAuth'
 import { FormBanner, PasswordField, TextField, isEmail } from '../../components/forms'
 import { Button } from '../../components/ui'
-import { loginPhotos } from '../../data/site'
 import { signInAdmin, signOut } from '../../lib/auth'
+import { useSitePhotos } from '../../lib/content'
 import { useAuthReady, useSession } from '../../lib/session'
 
 /** Same design as Login; only the text changes and there are no extra links. */
@@ -14,6 +14,7 @@ export default function AdminLogin() {
   const [params] = useSearchParams()
   const session = useSession()
   const ready = useAuthReady()
+  const loginPhotos = useSitePhotos('login') // edited in Admin → Media
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [submitted, setSubmitted] = useState(false)

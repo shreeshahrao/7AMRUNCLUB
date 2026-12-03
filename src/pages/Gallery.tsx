@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Footer, Nav } from '../components/SiteChrome'
 import { PageHeaderBand, PhotoVeil, Reveal, cx } from '../components/ui'
-import { galleryCarousel, galleryPhotos, type Photo } from '../data/site'
+import { type Photo } from '../data/site'
+import { useSitePhotos } from '../lib/content'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -37,14 +38,19 @@ function GalleryCarousel({ photos, onOpen }: { photos: Photo[]; onOpen: (i: numb
     strip.current?.children[active]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
   }, [active])
 
+  // The list can shrink after an Admin → Media edit; start over rather than point past the end.
+  useEffect(() => {
+    if (active >= n && n > 0) setActive(0)
+  }, [active, n])
+
   if (n === 0) return null
-  const [event, date] = photos[active].caption.split(' · ')
+  const [event, date] = (photos[active] ?? photos[0]).caption.split(' · ')
   return (
     <div onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} className="group">
       <div className="relative aspect-[21/9] overflow-hidden rounded-xl bg-band">
         {photos.map((p, i) => (
           <button
-            key={p.src}
+            key={`${i}-${p.src}`}
             type="button"
             tabIndex={i === active ? 0 : -1}
             onClick={() => onOpen(i)}
@@ -84,7 +90,7 @@ function GalleryCarousel({ photos, onOpen }: { photos: Photo[]; onOpen: (i: numb
       <div ref={strip} className="mt-4 flex gap-2 overflow-x-auto pb-1">
         {photos.map((p, i) => (
           <button
-            key={p.src}
+            key={`${i}-${p.src}`}
             type="button"
             onClick={() => setActive(i)}
             aria-label={`Show ${p.caption}`}
@@ -153,6 +159,9 @@ function Lightbox({ photos, index, onClose, onMove }: { photos: Photo[]; index: 
 }
 
 export default function Gallery() {
+  // Both edited in Admin → Media.
+  const galleryCarousel = useSitePhotos('gallery_carousel')
+  const galleryPhotos = useSitePhotos('gallery')
   // One list for the viewer: carousel photos first, then the grid.
   const all = [...galleryCarousel, ...galleryPhotos]
   const [open, setOpen] = useState<number | null>(null)
@@ -169,7 +178,7 @@ export default function Gallery() {
             ) : (
               <div className="mt-16 grid grid-cols-3 gap-6">
                 {galleryPhotos.map((p, i) => (
-                  <Reveal key={p.src} delay={(i % 3) * 80}>
+                  <Reveal key={`${i}-${p.src}`} delay={(i % 3) * 80}>
                     <button type="button" onClick={() => setOpen(galleryCarousel.length + i)} className="group block w-full text-left">
                       <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-band">
                         <img

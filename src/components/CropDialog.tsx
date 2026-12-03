@@ -1,0 +1,144 @@
+import { useEffect, useState } from 'react'
+import Cropper, { type Area, type Point } from 'react-easy-crop'
+import { Button } from './ui'
+
+export interface CropSpec {
+  aspect: number // width / height
+  round?: boolean // circle guide (profile photos); the saved image is still square
+  /** Longest side of the saved image, in pixels. */
+  maxSize: number
+  type: 'image/jpeg' | 'image/png'
+}
+
+export const CROPS = {
+  cover: { aspect: 4 / 3, maxSize: 1600, type: 'image/jpeg' },
+  qr: { aspect: 1, maxSize: 1024, type: 'image/png' }, // PNG keeps the code sharp enough to scan
+  avatar: { aspect: 1, round: true, maxSize: 512, type: 'image/jpeg' },
+} satisfies Record<string, CropSpec>
+
+/** Cuts the chosen area out of the image and scales it down to the spec's size. */
+async function cropToFile(src: string, area: Area, spec: CropSpec, name: string): Promise<File> {
+  const img = new Image()
+  img.src = src
+  await img.decode()
+  const scale = Math.min(1, spec.maxSize / Math.max(area.width, area.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(area.width * scale)
+  canvas.height = Math.round(area.height * scale)
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#ffffff' // transparent PNGs/SVGs (e.g. QR codes) get a solid background
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(img, area.x, area.y, area.width, area.height, 0, 0, canvas.width, canvas.height)
+  const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, spec.type, 0.88))
+  if (!blob) throw new Error('crop failed')
+  const ext = spec.type === 'image/png' ? 'png' : 'jpg'
+  return new File([blob], `${name.replace(/\.[^.]+$/, '')}.${ext}`, { type: spec.type })
+}
+
+/**
+ * Drag to position, slide to zoom, then "Use photo". Resolves with the cropped file,
+ * or null when cancelled. Images the browser can't draw (e.g. HEIC outside Safari)
+ * come back unchanged via onUnreadable so the caller can decide what to do.
+ */
+export function CropDialog({
+  file,
+  spec,
+  title,
+  onDone,
+  onUnreadable,
+}: {
+  file: File
+  spec: CropSpec
+  title: string
+  onDone: (cropped: File | null) => void
+  onUnreadable: () => void
+}) {
+  const [src, setSrc] = useState<string | null>(null)
+  const [crop, setCrop] = useState<Point>({ x: 0, y: 0 })
+  const [zoom, setZoom] = useState(1)
+  const [area, setArea] = useState<Area | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  // Made inside the effect (not useState) so StrictMode's mount/unmount/mount gets a
+  // fresh URL instead of one the first cleanup already revoked.
+  useEffect(() => {
+    const url = URL.createObjectURL(file)
+    setSrc(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+
+  // Check the browser can actually draw this image before showing the cropper.
+  useEffect(() => {
+    if (!src) return
+    let live = true
+    const img = new Image()
+    img.onerror = () => live && onUnreadable()
+    img.src = src
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per image
+  }, [src])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onDone(null)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [busy, onDone])
+
+  async function use() {
+    if (!area || !src) return
+    setBusy(true)
+    try {
+      onDone(await cropToFile(src, area, spec, file.name))
+    } catch {
+      onUnreadable()
+    }
+  }
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[300] flex items-center justify-center bg-ink/80 p-6">
+      <div className="w-full max-w-[560px] animate-rise rounded-2xl bg-page p-8">
+        <p className="eyebrow text-faint">Crop</p>
+        <h2 className="mt-2 text-[28px] font-light leading-tight">{title}</h2>
+        <div className="relative mt-6 h-[360px] overflow-hidden rounded-xl bg-ink">
+          {src && <Cropper
+            image={src}
+            crop={crop}
+            zoom={zoom}
+            aspect={spec.aspect}
+            cropShape={spec.round ? 'round' : 'rect'}
+            showGrid={!spec.round}
+            minZoom={1}
+            maxZoom={4}
+            onCropChange={setCrop}
+            onZoomChange={setZoom}
+            onCropComplete={(_, pixels) => setArea(pixels)}
+          />}
+        </div>
+        <label className="mt-6 flex items-center gap-4 text-sm">
+          <span className="text-faint">Zoom</span>
+          <input
+            type="range"
+            min={1}
+            max={4}
+            step={0.01}
+            value={zoom}
+            onChange={(e) => setZoom(Number(e.target.value))}
+            className="flex-1 accent-[#2b2b2b]"
+          />
+        </label>
+        <p className="mt-2 text-xs text-faint">Drag the image to position it.</p>
+        <div className="mt-6 flex gap-3">
+          <Button type="button" onClick={use} disabled={!area || busy} className="flex-1">
+            {busy ? 'Cropping…' : 'Use photo'}
+          </Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => onDone(null)}>
+            Cancel
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
