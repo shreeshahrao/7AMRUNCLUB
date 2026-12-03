@@ -46,12 +46,12 @@ export const whatsappCommunityUrl = 'https://chat.whatsapp.com/IP9wcxCUyevGJFgL2
 export const heroPhotos: Photo[] = [
   // Faces sit just below the middle; trim the bare wall above them on wide screens.
   { src: img('hero-ice-cream-crew.jpg'), caption: '', alt: 'Three club members laughing over ice cream after a run', position: 'center 70%' },
-  // Faces are near the top of this 3:2 photo; keep them in view on wide screens.
+  // The group fills the lower half under tall trees; keep everyone in, trim the treetops.
   {
-    src: img('carousel-kudla-trio.jpg'),
+    src: img('hero-beach-group.jpg'),
     caption: '',
-    alt: 'Three club members with their Kudla Run medals, holding the 7AM Run Club flag',
-    position: 'center top',
+    alt: 'A big 7AM Run Club group on the sand under casuarina trees, around the club flag',
+    position: 'center 75%',
   },
 ]
 
