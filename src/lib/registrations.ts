@@ -6,15 +6,6 @@ import { supabase } from './supabase'
 
 type SubmitResult = { ok: true } | { ok: false; error: 'already' | 'closed' | 'invite-used' | 'upload' | 'network' }
 
-/** Whether an invite link is for this run and still unused. Runners can't read invites directly. */
-export async function checkInvite(inviteId: string, eventId: string): Promise<'valid' | 'used' | 'invalid'> {
-  if (!/^[0-9a-f-]{36}$/i.test(inviteId)) return 'invalid'
-  const { data, error } = await supabase.rpc('invite_status', { p_invite: inviteId })
-  const row = (data as { event_id: string; valid: boolean }[] | null)?.[0]
-  if (error || !row || row.event_id !== eventId) return 'invalid'
-  return row.valid ? 'valid' : 'used'
-}
-
 /**
  * Uploads the payment screenshot to payment-proofs/{uid}/… (private: the runner and
  * admins can read it), then saves the registration as pending for an admin to verify.
@@ -27,7 +18,7 @@ export async function submitRegistration(input: {
   emergency: string
   km: Distance
   proof: File
-  /** From an admin's invite link; lets this one runner in while the run is closed or full. */
+  /** The admin's invite for this runner; lets them in while the run is closed or full. */
   inviteId?: string
 }): Promise<SubmitResult> {
   const ext = input.proof.name.split('.').pop()?.toLowerCase() || 'jpg'
@@ -135,38 +126,96 @@ export async function fetchAdminEvents(): Promise<AdminEventOption[]> {
 }
 
 // ---------------------------------------------------------------------------
-// Admin: invite links for one person to register while a run is closed or full
+// Admin: invite a runner to register while a run is closed or full (no links)
 
 export interface Invite {
   id: string
   label: string
   createdAt: string
+  /** The invited runner; only their account can use it. */
+  forUser: string | null
+  forUserId: string | null
   usedBy: string | null // runner's name once used
   usedAt: string | null
 }
 
-export const inviteLink = (id: string) => `${window.location.origin}/register?invite=${id}`
+const one = <T>(v: T | T[] | null): T | null => (Array.isArray(v) ? (v[0] ?? null) : v)
+type Named = { full_name: string }
+type InviteEvent = { title: string; event_date: string; status: string }
 
 export async function fetchInvites(eventId: string): Promise<Invite[] | null> {
+  // Two links to profiles (who it's for, who used it), so each is named.
   const { data, error } = await supabase
     .from('registration_invites')
-    .select('id, label, created_at, used_at, profiles(full_name)')
+    .select(
+      'id, label, created_at, used_at, user_id, used:profiles!registration_invites_used_by_fkey(full_name), invitee:profiles!registration_invites_user_id_fkey(full_name)',
+    )
     .eq('event_id', eventId)
     .order('created_at', { ascending: false })
   if (error || !data) return null
-  return data.map((i) => {
-    const p = (Array.isArray(i.profiles) ? i.profiles[0] : i.profiles) as { full_name: string } | null
-    return { id: i.id, label: i.label, createdAt: i.created_at, usedAt: i.used_at, usedBy: p?.full_name ?? null }
-  })
+  return data.map((i) => ({
+    id: i.id,
+    label: i.label,
+    createdAt: i.created_at,
+    usedAt: i.used_at,
+    forUser: i.user_id ? (one(i.invitee as Named | Named[] | null)?.full_name ?? i.label) : null,
+    forUserId: i.user_id ?? null,
+    usedBy: one(i.used as Named | Named[] | null)?.full_name ?? null,
+  }))
 }
 
-export async function createInvite(eventId: string, label: string): Promise<string | null> {
+/** Invites one runner: it shows on their Registration page and works only for their account. */
+export async function createInvite(eventId: string, runner: RunnerOption): Promise<boolean> {
+  const { error } = await supabase.from('registration_invites').insert({ event_id: eventId, label: runner.name, user_id: runner.id })
+  return !error
+}
+
+export interface RunnerOption {
+  id: string
+  name: string
+  email: string
+  phone: string
+}
+
+/** Signed-in runners matching a name, email or phone, for picking who gets an invite. */
+export async function searchRunners(q: string): Promise<RunnerOption[]> {
+  // PostgREST's or() filter treats , ( ) as syntax, so keep the query to plain characters.
+  const term = q.replace(/[^\p{L}\p{N}@.\s_-]/gu, '').trim()
+  if (term.length < 2) return []
+  const like = `%${term}%`
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, full_name, email, phone')
+    .eq('role', 'runner')
+    .or(`full_name.ilike.${like},email.ilike.${like},phone.ilike.${like}`)
+    .order('full_name')
+    .limit(8)
+  if (error || !data) return []
+  return data.map((p) => ({ id: p.id, name: p.full_name, email: p.email, phone: p.phone }))
+}
+
+export interface MyInvite {
+  id: string
+  eventId: string
+  eventTitle: string
+  eventDate: string
+}
+
+/** The signed-in runner's unused personal invites to upcoming published runs. */
+export async function fetchMyInvites(uid: string): Promise<MyInvite[]> {
   const { data, error } = await supabase
     .from('registration_invites')
-    .insert({ event_id: eventId, label: label.trim() })
-    .select('id')
-    .single()
-  return error ? null : data.id
+    .select('id, event_id, events(title, event_date, status)')
+    .eq('user_id', uid) // admins can read every invite, so filter to this runner explicitly
+    .is('used_at', null)
+  if (error || !data) return []
+  const today = new Date().toISOString().slice(0, 10)
+  return data.flatMap((i) => {
+    const e = one(i.events as InviteEvent | InviteEvent[] | null)
+    return e && e.status === 'published' && e.event_date >= today
+      ? [{ id: i.id, eventId: i.event_id, eventTitle: e.title, eventDate: e.event_date }]
+      : []
+  })
 }
 
 /** Deletes a link so it stops working; used ones are kept as a record. */

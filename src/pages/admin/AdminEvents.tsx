@@ -11,12 +11,13 @@ import {
   fetchAdminEvents,
   fetchInvites,
   fetchRegistrants,
-  inviteLink,
   revokeInvite,
+  searchRunners,
   setRegistrationStatus,
   type AdminEventOption,
   type AdminRegistrant,
   type Invite,
+  type RunnerOption,
 } from '../../lib/registrations'
 import { supabase } from '../../lib/supabase'
 import { StatusChip } from '../Profile'
@@ -131,102 +132,130 @@ async function uploadEventImage(file: File, kind: 'cover' | 'qr') {
   return path
 }
 
-/** One-person links that get past "Registrations closed" or a full run. */
+/**
+ * Invite specific runners past "Registrations closed" or a full run. No links: the
+ * invite shows on that runner's Registration page and only their account can use it.
+ */
 function InvitesCard({ eventId, closed }: { eventId: string; closed: boolean }) {
   const [invites, setInvites] = useState<Invite[] | undefined>(undefined)
-  const [label, setLabel] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<RunnerOption[]>([])
+  const [searching, setSearching] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState('')
-  const [copied, setCopied] = useState<string | null>(null)
+  const [notice, setNotice] = useState('')
 
   const load = () =>
     fetchInvites(eventId).then((rows) => {
-      if (rows === null) setError("Couldn't load invite links. Has the registration_invites migration been run?")
+      if (rows === null) setError("Couldn't load invites. Has the personal_invites migration been run?")
       setInvites(rows ?? [])
     })
   useEffect(() => {
     setInvites(undefined)
     setError('')
+    setNotice('')
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when switching runs
   }, [eventId])
 
-  async function copy(id: string) {
-    await navigator.clipboard.writeText(inviteLink(id))
-    setCopied(id)
-    window.setTimeout(() => setCopied((c) => (c === id ? null : c)), 2000)
-  }
+  // Search as the admin types (short pause so it isn't one request per key).
+  useEffect(() => {
+    if (query.trim().length < 2) return setResults([])
+    setSearching(true)
+    const id = window.setTimeout(() => searchRunners(query).then((r) => (setResults(r), setSearching(false))), 250)
+    return () => window.clearTimeout(id)
+  }, [query])
 
-  async function create(e: FormEvent) {
-    e.preventDefault()
-    if (!label.trim()) return setError('Type who the link is for.')
-    setBusy(true)
+  const pendingFor = new Set((invites ?? []).filter((i) => !i.usedAt).map((i) => i.forUserId))
+
+  async function invite(r: RunnerOption) {
+    setBusy(r.id)
     setError('')
-    const id = await createInvite(eventId, label)
-    setBusy(false)
-    if (!id) return setError("Couldn't create the link. Check your internet and try again.")
-    setLabel('')
-    await load()
-    copy(id)
+    const ok = await createInvite(eventId, r)
+    setBusy(null)
+    if (!ok) return setError(`Couldn't invite ${r.name}. Check your internet and try again.`)
+    setQuery('')
+    setResults([])
+    setNotice(`✓ ${r.name} is invited. It shows on their Registration page.`)
+    load()
   }
 
   return (
     <Card className="mt-6">
-      <div className="flex items-end justify-between gap-6">
-        <div>
-          <p className="eyebrow">Invite links</p>
-          <p className="mt-3 max-w-[560px] text-sm text-muted">
-            Let one person register even when registrations are closed or the run is full. Each link works once.
-            {closed ? '' : ' Registrations are open right now, so anyone can already register.'}
-          </p>
-        </div>
-        <form noValidate onSubmit={create} className="flex shrink-0 gap-3">
-          <input
-            aria-label="Who is this link for?"
-            placeholder="Who is it for? e.g. Priya"
-            maxLength={60}
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            className="h-12 w-64 rounded-lg bg-band px-4 text-sm font-normal outline-none placeholder:text-faint focus:ring-2 focus:ring-ink/60"
-          />
-          <Button type="submit" disabled={busy} className="h-12">
-            {busy ? 'Creating…' : 'Create invite link'}
-          </Button>
-        </form>
+      <p className="eyebrow">Invite runners</p>
+      <p className="mt-3 max-w-[620px] text-sm text-muted">
+        Let a runner register even when registrations are closed or the run is full. The invite shows on their
+        Registration page when they sign in, and only works for their account, once.
+        {closed ? '' : ' Registrations are open right now, so anyone can already register.'}
+      </p>
+
+      <div className="relative mt-6 max-w-[560px]">
+        <input
+          aria-label="Find a runner"
+          placeholder="Find a runner by name, email or phone"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="h-12 w-full rounded-lg bg-band px-4 text-sm font-normal outline-none placeholder:text-faint focus:ring-2 focus:ring-ink/60"
+        />
+        {query.trim().length >= 2 && (
+          <div className="mt-2 overflow-hidden rounded-lg border border-line">
+            {searching && results.length === 0 ? (
+              <p className="px-4 py-3 text-sm text-muted">Searching…</p>
+            ) : results.length === 0 ? (
+              <p className="px-4 py-3 text-sm text-muted">No runner matches. They need to have signed in to the site once.</p>
+            ) : (
+              results.map((r) => (
+                <div key={r.id} className="flex items-center gap-4 border-b border-line px-4 py-3 last:border-b-0">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{r.name}</p>
+                    <p className="truncate text-xs text-faint">
+                      {r.email}
+                      {r.phone && r.phone !== '0000000000' ? ` · +91 ${formatPhone(r.phone)}` : ''}
+                    </p>
+                  </div>
+                  {pendingFor.has(r.id) ? (
+                    <span className="text-xs text-faint">Already invited</span>
+                  ) : (
+                    <Button type="button" disabled={busy === r.id} onClick={() => invite(r)} className="h-10 px-5 text-sm">
+                      {busy === r.id ? 'Inviting…' : 'Invite'}
+                    </Button>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        )}
       </div>
+
+      {notice && <p className="mt-4 text-sm">{notice}</p>}
       {error && (
         <div className="mt-5">
           <FormBanner>{error}</FormBanner>
         </div>
       )}
       {invites === undefined ? (
-        <p className="py-6 text-sm text-muted">Loading invite links…</p>
+        <p className="py-6 text-sm text-muted">Loading invites…</p>
       ) : invites.length > 0 ? (
         <table className="mt-6 w-full text-left text-sm">
           <tbody className="divide-y divide-line">
             {invites.map((i) => (
               <tr key={i.id}>
-                <td className="py-3 font-medium">{i.label}</td>
+                <td className="py-3 font-medium">{i.forUser ?? i.label}</td>
                 <td className="py-3 text-muted">
-                  {i.usedAt ? `Used by ${i.usedBy ?? 'a runner'} · ${formatDateTime(i.usedAt)}` : `Not used yet · made ${formatDateTime(i.createdAt)}`}
+                  {i.usedAt ? `Registered · ${formatDateTime(i.usedAt)}` : `Invited ${formatDateTime(i.createdAt)} · not registered yet`}
                 </td>
                 <td className="py-3 text-right">
                   {!i.usedAt && (
-                    <>
-                      <button type="button" onClick={() => copy(i.id)} className="mr-5 underline-offset-4 hover:underline">
-                        {copied === i.id ? '✓ Link copied' : 'Copy link'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (await revokeInvite(i.id)) load()
-                          else setError("Couldn't revoke that link. Try again.")
-                        }}
-                        className="text-muted underline-offset-4 hover:underline"
-                      >
-                        Revoke
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (await revokeInvite(i.id)) load()
+                        else setError("Couldn't remove that invite. Try again.")
+                      }}
+                      className="text-muted underline-offset-4 hover:underline"
+                    >
+                      Remove invite
+                    </button>
                   )}
                 </td>
               </tr>
@@ -234,7 +263,7 @@ function InvitesCard({ eventId, closed }: { eventId: string; closed: boolean }) 
           </tbody>
         </table>
       ) : (
-        !error && <p className="mt-6 text-sm text-faint">No invite links for this run yet.</p>
+        !error && <p className="mt-6 text-sm text-faint">No one invited to this run yet.</p>
       )}
     </Card>
   )

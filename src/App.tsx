@@ -35,7 +35,7 @@ function RequireRunner({ children }: { children: ReactNode }) {
   const ready = useAuthReady()
   const { pathname, search } = useLocation()
   if (!ready) return null
-  // Keep the query too, so an invite link (/register?invite=…) survives signing in.
+  // Keep the query too, so where they were headed survives signing in.
   if (!session) return <Navigate to={`/login?next=${encodeURIComponent(pathname + search)}`} replace />
   return children
 }

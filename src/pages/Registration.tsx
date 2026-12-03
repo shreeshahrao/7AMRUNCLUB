@@ -1,7 +1,6 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { Footer, Nav } from '../components/SiteChrome'
-import { useSearchParams } from 'react-router'
 import { FormBanner, PhoneField, TextField } from '../components/forms'
 import { Button, ButtonLink, Chip, PageHeaderBand, PhotoVeil, cx } from '../components/ui'
 import {
@@ -17,7 +16,7 @@ import {
 } from '../data/site'
 import { useUpcomingEvent } from '../lib/events'
 import { useCountdown } from '../lib/hooks'
-import { checkInvite, submitRegistration } from '../lib/registrations'
+import { fetchMyInvites, submitRegistration } from '../lib/registrations'
 import { useSession } from '../lib/session'
 
 const formatTime = (hhmm: string) =>
@@ -188,17 +187,23 @@ function RegistrationForm({ event }: { event: EventSummary }) {
   const [banner, setBanner] = useState('')
   const spotsLeft = event.maxRunners ? Math.max(0, event.maxRunners - event.registered - (done && !already ? 1 : 0)) : null
 
-  // An admin's invite link (/register?invite=…) lets one runner in while the run is closed or full.
-  const inviteId = useSearchParams()[0].get('invite')
-  const [invite, setInvite] = useState<'none' | 'checking' | 'valid' | 'used' | 'invalid'>(inviteId ? 'checking' : 'none')
+  // An admin can invite this runner (Admin → Event → Invite runners): it lets them in
+  // while the run is closed or full, and is found on their account — there's no link.
+  const [inviteId, setInviteId] = useState<string | null>(null)
+  const [invite, setInvite] = useState<'checking' | 'valid' | 'none' | 'used'>('checking')
   useEffect(() => {
-    if (!inviteId || !event.id) return
+    if (!session || !event.id) return setInvite('none')
     let live = true
-    checkInvite(inviteId, event.id).then((s) => live && setInvite(s))
+    fetchMyInvites(session.uid).then((mine) => {
+      if (!live) return
+      const found = mine.find((i) => i.eventId === event.id)
+      setInviteId(found?.id ?? null)
+      setInvite(found ? 'valid' : 'none')
+    })
     return () => {
       live = false
     }
-  }, [inviteId, event.id])
+  }, [session, event.id])
   const full = event.maxRunners !== null && event.registered >= event.maxRunners
   const closed = event.registrationOpen === false || full
   const locked = closed && invite !== 'valid' && !done
@@ -240,7 +245,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
       res.error === 'closed'
         ? 'Registrations for this run are closed or it is full.'
         : res.error === 'invite-used'
-          ? 'This invite link has already been used. Ask the organiser for a new one.'
+          ? "Your invite for this run has already been used or was removed. Ask the organiser if you think that's wrong."
           : res.error === 'upload'
           ? "Couldn't upload your payment screenshot. Check your internet and try again."
           : "Couldn't register you. Check your internet and try again.",
@@ -336,10 +341,8 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                   </h2>
                   <p className="mt-3 max-w-[460px] text-[15px] leading-6 text-muted">
                     {invite === 'used'
-                      ? 'This invite link has already been used. Ask the organiser for a new one.'
-                      : invite === 'invalid'
-                        ? "This invite link isn't valid for this run. Ask the organiser for a new one."
-                        : 'Join the WhatsApp community to hear first when spots open up or the next run is posted.'}
+                      ? "Your invite for this run has already been used or was removed. Ask the organiser if you think that's wrong."
+                      : 'Join the WhatsApp community to hear first when spots open up or the next run is posted.'}
                   </p>
                   <div className="mt-10">
                     <CommunityLinks />
@@ -349,8 +352,8 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                 <form noValidate onSubmit={onSubmit}>
                   {closed && invite === 'valid' && (
                     <p className="mb-8 rounded-lg bg-band px-5 py-4 text-sm">
-                      <span className="font-medium">You've been invited.</span> Registrations are {full ? 'full' : 'closed'}, but this link
-                      lets you register once.
+                      <span className="font-medium">You've been invited.</span> Registrations are {full ? 'full' : 'closed'}, but the
+                      organiser has saved you a spot. Register below.
                     </p>
                   )}
                   <StepLabel n={1}>Your details</StepLabel>
