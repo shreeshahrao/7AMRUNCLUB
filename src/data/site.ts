@@ -6,6 +6,8 @@ const img = (file: string) => `/images/${file}`
 export type Distance = 3 | 5
 
 export interface EventSummary {
+  /** Database id; only on runs loaded from Supabase (the sample runs below have none). */
+  id?: string
   batch: number
   title: string
   date: string // ISO date
@@ -39,6 +41,7 @@ export interface Photo {
 export const tagline = 'Early miles. Good people. Every run starts at 7.'
 
 export const instagramUrl = 'https://www.instagram.com/7amrunclub/'
+export const whatsappCommunityUrl = 'https://chat.whatsapp.com/IP9wcxCUyevGJFgL2FpcY4'
 
 export const heroPhotos: Photo[] = [
   // Faces sit just below the middle; trim the bare wall above them on wide screens.
@@ -137,14 +140,17 @@ export const previousEvents: EventSummary[] = [
 ]
 
 export const loginPhotos: Photo[] = [
-  // Runners stretch in the lower half under foggy trees, so keep the bottom in view.
-  { src: img('auth-street-stretch.jpg'), caption: 'Morning stretch', alt: '', position: 'center bottom' },
-  { src: img('gallery-crew-with-flag.jpg'), caption: 'Park Run', alt: '', position: 'center 70%' },
+  { src: img('auth-seawalk-jump.jpg'), caption: 'Seawalk Run', alt: '', position: 'center 55%' },
+  // The group stretches in the lower half, so keep the bottom in view.
+  { src: img('auth-promenade-stretch.jpg'), caption: 'Morning stretch', alt: '', position: 'center 80%' },
+  { src: img('auth-track-stretch.jpg'), caption: 'Stadium stretch', alt: '', position: 'center 60%' },
 ]
 
+// Sign Up shows these reversed, so the last one here is first on screen.
 export const signupPhotos: Photo[] = [
-  { src: img('gallery-morning-stretch.jpg'), caption: 'Morning stretch', alt: '', position: 'center 55%' },
-  { src: img('auth-street-stretch.jpg'), caption: 'Morning stretch', alt: '', position: 'center bottom' },
+  { src: img('auth-track-stretch.jpg'), caption: 'Stadium stretch', alt: '', position: 'center 60%' },
+  { src: img('auth-promenade-stretch.jpg'), caption: 'Morning stretch', alt: '', position: 'center 80%' },
+  { src: img('auth-seawalk-jump.jpg'), caption: 'Seawalk Run', alt: '', position: 'center 55%' },
 ]
 
 export const clubStats = { runners: 320, runs: 24, km: 4180 }
@@ -248,12 +254,6 @@ export const galleryPhotos: Photo[] = [
     position: 'center 40%',
   },
   {
-    src: img('gallery-rainy-day-run.jpg'),
-    caption: 'Rainy-day run',
-    alt: 'Two runners on a wet road on an overcast morning',
-    position: 'center 62%',
-  },
-  {
     src: img('gallery-warm-up-stretch.jpg'),
     caption: 'Warm-up stretch',
     alt: 'A row of runners stretching on the paving under the trees before the run',
@@ -272,14 +272,24 @@ export const galleryPhotos: Photo[] = [
   },
   {
     src: img('gallery-run-day.jpg'),
-    caption: 'Run day',
-    alt: 'Club members together after a run',
+    caption: 'Hunt Run Winner',
+    alt: 'Club members with the Hunt Run winner holding a prize cheque',
     position: 'center 45%',
   },
   { src: img('gallery-coffee-at-katte.jpg'), caption: 'Coffee at Katte', alt: 'Runners taking a group selfie outside Katte café' },
   { src: img('gallery-beach-warm-up.jpg'), caption: 'Beach warm-up', alt: 'Runners warming up with a ball on the sand among the trees' },
   { src: img('gallery-beach-gathering.jpg'), caption: 'Beach gathering', alt: 'Club members gathering on the beach path' },
   { src: img('gallery-seaside-stretch.jpg'), caption: 'Seaside stretch', alt: 'A row of runners stretching by the sea' },
+  { src: img('gallery-post-run-uno.jpg'), caption: 'Post-run UNO', alt: 'Club members playing UNO around a wooden table after the run' },
+  { src: img('gallery-beach-crew.jpg'), caption: 'Beach crew', alt: 'Six club members pointing at the camera among the trees by the beach' },
+  { src: img('gallery-seaside-squad.jpg'), caption: 'Seaside squad', alt: 'Four club members pointing at the camera on the sand' },
+  {
+    src: img('gallery-casuarina-grove.jpg'),
+    caption: 'Casuarina grove',
+    alt: 'Four club members posing on the sand under tall casuarina trees',
+    // Tall photo in a 4:3 tile: keep the group, trim the treetops.
+    position: 'center 84%',
+  },
   // Keep last: where it all began.
   {
     src: img('gallery-first-run.jpg'),
@@ -292,34 +302,6 @@ export const galleryPhotos: Photo[] = [
 export const profileBanner = img('carousel-sunny-group.jpg')
 
 export type Status = 'pending' | 'verified' | 'rejected'
-
-export const myRegistrations: { event: string; batch: number; date: string; km: Distance; status: Status }[] = [
-  { event: 'Harbour Sunrise Run', batch: 4, date: '2026-12-14', km: 5, status: 'pending' },
-  { event: 'Run Rally Connect', batch: 3, date: '2026-11-29', km: 5, status: 'verified' },
-  { event: 'Ice Cream Run', batch: 2, date: '2026-10-19', km: 5, status: 'verified' },
-  { event: 'First Run', batch: 1, date: '2026-07-12', km: 3, status: 'verified' },
-]
-
-export interface AdminRegistration {
-  id: number
-  name: string
-  age: number
-  phone: string
-  emergency: string
-  km: Distance
-  /** URL of the payment screenshot; '' when there isn't one (the sample rows below). */
-  proof: string
-  at: string
-  status: Status
-}
-
-export const adminRegistrations: AdminRegistration[] = [
-  { id: 1, name: 'Aarav Nair', age: 31, phone: '9876543210', emergency: '9123456789', km: 5, proof: '', at: '2026-12-02T21:14:00', status: 'pending' },
-  { id: 2, name: 'Diya Menon', age: 27, phone: '9900122334', emergency: '9845011223', km: 3, proof: '', at: '2026-12-02T20:02:00', status: 'verified' },
-  { id: 3, name: 'Kabir Shetty', age: 41, phone: '9741155667', emergency: '9448077889', km: 5, proof: '', at: '2026-12-01T06:40:00', status: 'verified' },
-  { id: 4, name: 'Rohan Pai', age: 35, phone: '9886033441', emergency: '9035022110', km: 5, proof: '', at: '2026-12-01T05:58:00', status: 'pending' },
-  { id: 5, name: 'Meera Kamath', age: 24, phone: '9945566778', emergency: '9632211009', km: 3, proof: '', at: '2026-11-30T19:21:00', status: 'rejected' },
-]
 
 export const mediaLibrary: { id: number; src: string; caption: string; home: boolean; galleryCarousel: boolean; gallery: boolean }[] = [
   ...homeCarousel.map((p, i) => ({ id: i + 1, src: p.src, caption: p.caption, home: true, galleryCarousel: false, gallery: true })),

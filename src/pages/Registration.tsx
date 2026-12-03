@@ -1,22 +1,26 @@
 import { QRCodeSVG } from 'qrcode.react'
-import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { Footer, Nav } from '../components/SiteChrome'
 import { FormBanner, PhoneField, TextField } from '../components/forms'
-import { Button, ButtonLink, Chip, PageHeaderBand, cx } from '../components/ui'
+import { Button, ButtonLink, Chip, PageHeaderBand, PhotoVeil, cx } from '../components/ui'
 import {
   batchLabel,
   formatDay,
-  nextEvent,
+  instagramUrl,
   payment,
-  registrationCover,
+  whatsappCommunityUrl,
+  stayTunedCover,
   tagline,
   type Distance,
+  type EventSummary,
 } from '../data/site'
+import { useUpcomingEvent } from '../lib/events'
 import { useCountdown } from '../lib/hooks'
+import { submitRegistration } from '../lib/registrations'
 import { useSession } from '../lib/session'
 
-const startsAt = new Date(`${nextEvent.date}T${nextEvent.startTime}:00`)
-const upiLink = `upi://pay?pa=${payment.upiId}&pn=${encodeURIComponent(payment.payee)}&am=${nextEvent.feeInr}&cu=INR`
+const formatTime = (hhmm: string) =>
+  new Date(`2000-01-01T${hhmm}:00`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 const MAX_BYTES = 5 * 1024 * 1024
 const WAIVER =
   'I am taking part in this run voluntarily and at my own risk. I confirm I am medically fit to run the distance I have chosen. 7AM Run Club, its organisers and volunteers are not responsible for any injury, illness, loss or damage that happens to me before, during or after the event.'
@@ -109,19 +113,79 @@ function ProofUpload({ file, onFile, error }: { file: File | null; onFile: (f: F
   )
 }
 
+/** Where runners hear about the next run first. Both open in a new tab. */
+function CommunityLinks() {
+  return (
+    <div className="flex flex-wrap gap-3">
+      <ButtonLink to={instagramUrl} variant="outline">
+        View Instagram
+      </ButtonLink>
+      <ButtonLink to={whatsappCommunityUrl} arrow>
+        Join WhatsApp Community
+      </ButtonLink>
+    </div>
+  )
+}
+
+/** Same card as Home's Upcoming Event while the admin hasn't published the next run. */
+function StayTuned() {
+  return (
+    <div className="grid grid-cols-12 overflow-hidden rounded-2xl border border-line bg-page shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
+      <div className="relative col-span-5 bg-band">
+        <img src={stayTunedCover} alt="The 7AM Run Club crew" className="h-full min-h-[440px] w-full object-cover" />
+        <PhotoVeil />
+      </div>
+      <div className="col-span-7 flex flex-col p-10">
+        <p className="font-display text-[28px] font-semibold leading-tight">Stay Tuned for Upcoming Events</p>
+        <p className="mt-2 text-[15px] text-muted">The next run will be announced here soon. Every run starts at 7.</p>
+        <div className="mt-8 flex items-center justify-between rounded-lg bg-band px-5 py-4">
+          <p className="font-display text-[15px] font-semibold">Registrations open when the run is posted</p>
+          <p className="text-xs uppercase tracking-[0.12em] text-faint">Coming soon</p>
+        </div>
+        <div className="mt-auto pt-8">
+          <CommunityLinks />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Registers for the run the admin has published; with none published, shows Stay Tuned. */
 export default function Registration() {
+  const event = useUpcomingEvent() // undefined while loading, null when nothing is published
+  if (event) return <RegistrationForm event={event} />
+  return (
+    <>
+      <Nav />
+      <main>
+        <PageHeaderBand eyebrow="Upcoming event" title="Registration" description={tagline} />
+        <section className="bg-band pb-28">
+          <div className="container-site">{event === null ? <StayTuned /> : <div className="min-h-[440px]" />}</div>
+        </section>
+      </main>
+      <Footer />
+    </>
+  )
+}
+
+function RegistrationForm({ event }: { event: EventSummary }) {
   const session = useSession()
+  const startsAt = useMemo(() => new Date(`${event.date}T${event.startTime}:00`), [event.date, event.startTime])
   const countdown = useCountdown(startsAt)
+  const upiLink = `upi://pay?pa=${payment.upiId}&pn=${encodeURIComponent(payment.payee)}&am=${event.feeInr}&cu=INR`
+  const when = `${formatDay(event.date)} · ${formatTime(event.startTime)} · ${event.meetingPoint}`
   const [name, setName] = useState(session?.name ?? '')
   const [phone, setPhone] = useState(session?.phone ?? '')
-  const [distance, setDistance] = useState<Distance | null>(nextEvent.distances.length === 1 ? nextEvent.distances[0] : null)
+  const [distance, setDistance] = useState<Distance | null>(event.distances.length === 1 ? event.distances[0] : null)
   const [emergency, setEmergency] = useState('')
   const [proof, setProof] = useState<File | null>(null)
   const [agreed, setAgreed] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
-  const spotsLeft = nextEvent.maxRunners ? nextEvent.maxRunners - nextEvent.registered - (done ? 1 : 0) : null
+  const [already, setAlready] = useState(false)
+  const [banner, setBanner] = useState('')
+  const spotsLeft = event.maxRunners ? event.maxRunners - event.registered - (done && !already ? 1 : 0) : null
 
   const errors = {
     name: name.trim().length < 2 ? 'Enter your full name' : '',
@@ -136,31 +200,48 @@ export default function Registration() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setSubmitted(true)
-    if (Object.values(errors).some(Boolean) || !agreed) return
+    setBanner('')
+    if (Object.values(errors).some(Boolean) || !agreed || !proof || !distance || !session || !event.id) return
     setBusy(true)
-    // supabase: upload proof to the private payment-proofs bucket, then insert into registrations
-    await new Promise((r) => setTimeout(r, 900))
+    const res = await submitRegistration({
+      eventId: event.id,
+      uid: session.uid,
+      fullName: name,
+      phone,
+      emergency,
+      km: distance,
+      proof,
+    })
     setBusy(false)
-    setDone(true)
+    if (res.ok) return setDone(true)
+    if (res.error === 'already') {
+      setAlready(true)
+      return setDone(true)
+    }
+    setBanner(
+      res.error === 'closed'
+        ? 'Registrations for this run are closed or it is full.'
+        : res.error === 'upload'
+          ? "Couldn't upload your payment screenshot. Check your internet and try again."
+          : "Couldn't register you. Check your internet and try again.",
+    )
   }
 
   return (
     <>
       <Nav />
       <main>
-        <PageHeaderBand eyebrow={`${nextEvent.title} — Batch ${batchLabel(nextEvent.batch)}`} title="Registration" description={tagline} />
+        <PageHeaderBand eyebrow={`${event.title} — Batch ${batchLabel(event.batch)}`} title="Registration" description={tagline} />
         <section className="bg-band pb-28">
           <div className="container-site grid grid-cols-12 items-start gap-6">
             {/* Left: event + payment */}
             <aside className="sticky top-24 col-span-5 space-y-6">
               <div className="overflow-hidden rounded-2xl bg-page">
-                <img src={registrationCover} alt="Runners gathering at dawn near the harbour" className="aspect-[4/3] w-full object-cover" />
+                <img src={event.cover} alt={`Cover for ${event.title}`} className="aspect-[4/3] w-full object-cover" />
                 <div className="p-6">
                   <p className="eyebrow text-faint">Register for</p>
-                  <h2 className="mt-2 text-[30px] font-light leading-tight">{nextEvent.title}</h2>
-                  <p className="mt-2 text-[15px] text-muted">
-                    {formatDay(nextEvent.date)} · 7:00 AM · {nextEvent.meetingPoint}
-                  </p>
+                  <h2 className="mt-2 text-[30px] font-light leading-tight">{event.title}</h2>
+                  <p className="mt-2 text-[15px] text-muted">{when}</p>
                   <p className="mt-3 text-sm text-muted">
                     Starts in <span className="font-display font-semibold text-ink">{countdown.label}</span>
                     {spotsLeft !== null && (
@@ -180,7 +261,7 @@ export default function Registration() {
                   </div>
                   <div>
                     <p className="text-[15px]">
-                      Pay <span className="font-display text-[28px] font-semibold">₹{nextEvent.feeInr}</span>
+                      Pay <span className="font-display text-[28px] font-semibold">₹{event.feeInr}</span>
                     </p>
                     <p className="mt-1 text-sm text-faint">Scan with any UPI app</p>
                     <p className="mt-1 text-sm text-faint">UPI: {payment.upiId}</p>
@@ -189,6 +270,10 @@ export default function Registration() {
                     </a>
                   </div>
                 </div>
+              </div>
+              <div className="rounded-2xl bg-page p-6">
+                <p className="eyebrow mb-4 text-faint">Stay in the loop</p>
+                <CommunityLinks />
               </div>
             </aside>
 
@@ -200,10 +285,10 @@ export default function Registration() {
                     <circle cx="24" cy="24" r="23" stroke="#2b2b2b" strokeWidth="1.5" />
                     <path d="M15 24.5l6 6 12-13" stroke="#2b2b2b" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
-                  <h2 className="mt-6 text-[36px] font-light leading-tight">You're registered for {nextEvent.title}</h2>
-                  <p className="mt-3 text-[15px] text-muted">
-                    {distance} KM · {formatDay(nextEvent.date)} · 7:00 AM · {nextEvent.meetingPoint}
-                  </p>
+                  <h2 className="mt-6 text-[36px] font-light leading-tight">
+                    {already ? "You're already registered for" : "You're registered for"} {event.title}
+                  </h2>
+                  <p className="mt-3 text-[15px] text-muted">{already ? when : `${distance} KM · ${when}`}</p>
                   <div className="mt-5">
                     <Chip>Payment under review</Chip>
                   </div>
@@ -234,7 +319,7 @@ export default function Registration() {
                           )}
                           style={{ left: 4 }}
                         />
-                        {nextEvent.distances.map((d) => (
+                        {event.distances.map((d) => (
                           <button
                             key={d}
                             type="button"
@@ -269,6 +354,7 @@ export default function Registration() {
 
                   <div className="mt-8">
                     {submitted && Object.values(errors).some(Boolean) && <FormBanner>Fix the highlighted fields to finish registering.</FormBanner>}
+                    {banner && <FormBanner>{banner}</FormBanner>}
                     <Button type="submit" arrow={!busy} disabled={!agreed || busy} className="w-full">
                       {busy ? 'Registering…' : 'Register Now'}
                     </Button>

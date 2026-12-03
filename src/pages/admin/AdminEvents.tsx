@@ -1,10 +1,9 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { AdminNav, Footer } from '../../components/SiteChrome'
 import { FormBanner, TextField } from '../../components/forms'
 import { Button, PageHeaderBand, cx } from '../../components/ui'
 import {
-  adminRegistrations,
   batchLabel,
   formatDateTime,
   formatLongDate,
@@ -12,9 +11,15 @@ import {
   nextEvent,
   payment,
   previousEvents,
-  type AdminRegistration,
   type Status,
 } from '../../data/site'
+import {
+  fetchAdminEvents,
+  fetchRegistrants,
+  setRegistrationStatus,
+  type AdminEventOption,
+  type AdminRegistrant,
+} from '../../lib/registrations'
 import { supabase } from '../../lib/supabase'
 import { StatusChip } from '../Profile'
 
@@ -298,7 +303,28 @@ function EventTab() {
   )
 }
 
-function ProofViewer({ reg, onClose, onSet }: { reg: AdminRegistration; onClose: () => void; onSet: (s: Status) => void }) {
+const initialsOf = (name: string) =>
+  name
+    .split(' ')
+    .filter(Boolean)
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase()
+
+/** The runner's profile photo, or their initials when they haven't added one. */
+function RunnerAvatar({ name, src, size = 40 }: { name: string; src: string | null; size?: number }) {
+  return (
+    <span
+      className="flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-line font-display text-xs font-semibold text-muted"
+      style={{ width: size, height: size }}
+    >
+      {src ? <img src={src} alt={`${name}'s profile photo`} className="h-full w-full object-cover" /> : initialsOf(name)}
+    </span>
+  )
+}
+
+function ProofViewer({ reg, feeInr, onClose, onSet }: { reg: AdminRegistrant; feeInr: number; onClose: () => void; onSet: (s: Status) => void }) {
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/80 p-8" onClick={onClose}>
       <div className="flex max-h-full w-full max-w-4xl gap-8 rounded-2xl bg-page p-8" onClick={(e) => e.stopPropagation()}>
@@ -309,9 +335,12 @@ function ProofViewer({ reg, onClose, onSet }: { reg: AdminRegistration; onClose:
         )}
         <div className="flex flex-1 flex-col">
           <p className="eyebrow">Payment proof</p>
-          <h3 className="mt-3 text-[30px] font-light">{reg.name}</h3>
+          <div className="mt-3 flex items-center gap-4">
+            <RunnerAvatar name={reg.name} src={reg.avatar} size={56} />
+            <h3 className="text-[30px] font-light">{reg.name}</h3>
+          </div>
           <p className="mt-2 text-sm text-muted">
-            {reg.km} KM · fee due <span className="font-display font-semibold text-ink">₹{nextEvent.feeInr}</span>
+            {reg.km} KM · fee due <span className="font-display font-semibold text-ink">₹{feeInr}</span>
           </p>
           <div className="mt-4">
             <StatusChip status={reg.status} />
@@ -332,38 +361,77 @@ function ProofViewer({ reg, onClose, onSet }: { reg: AdminRegistration; onClose:
 }
 
 function RegistrationsTab() {
-  const [rows, setRows] = useState(adminRegistrations)
+  const [events, setEvents] = useState<AdminEventOption[] | undefined>(undefined)
+  const [eventId, setEventId] = useState<string>('')
+  const [rows, setRows] = useState<AdminRegistrant[] | undefined>(undefined)
+  const [loadError, setLoadError] = useState('')
   const [filter, setFilter] = useState<'all' | 5 | 3 | Status>('all')
   const [q, setQ] = useState('')
-  const [viewing, setViewing] = useState<AdminRegistration | null>(null)
+  const [viewing, setViewing] = useState<AdminRegistrant | null>(null)
+  const event = events?.find((e) => e.id === eventId)
 
-  const setStatus = (id: number, status: Status) => {
-    setRows((rs) => rs.map((r) => (r.id === id ? { ...r, status } : r)))
-    setViewing((v) => (v && v.id === id ? { ...v, status } : v))
+  useEffect(() => {
+    fetchAdminEvents().then((es) => {
+      setEvents(es)
+      // Default to the next run still to come, else the most recent one.
+      const today = new Date().toISOString().slice(0, 10)
+      const upcoming = [...es].reverse().find((e) => e.date >= today)
+      setEventId((upcoming ?? es[0])?.id ?? '')
+    })
+  }, [])
+
+  useEffect(() => {
+    if (!eventId) return
+    let live = true
+    setRows(undefined)
+    setLoadError('')
+    fetchRegistrants(eventId).then((rs) => {
+      if (!live) return
+      if (rs === null) setLoadError("Couldn't load registrations. Check your internet and try again.")
+      setRows(rs ?? [])
+    })
+    return () => {
+      live = false
+    }
+  }, [eventId])
+
+  const setStatus = async (id: string, status: Status) => {
+    const before = rows?.find((r) => r.id === id)?.status
+    const apply = (s: Status) => {
+      setRows((rs) => rs?.map((r) => (r.id === id ? { ...r, status: s } : r)))
+      setViewing((v) => (v && v.id === id ? { ...v, status: s } : v))
+    }
+    apply(status)
+    if (!(await setRegistrationStatus(id, status)) && before) {
+      apply(before)
+      setLoadError("Couldn't save that change. Check your internet and try again.")
+    }
   }
+  const all = useMemo(() => rows ?? [], [rows])
   const shown = useMemo(
     () =>
-      rows.filter(
+      all.filter(
         (r) =>
           (filter === 'all' || r.km === filter || r.status === filter) &&
-          (!q || r.name.toLowerCase().includes(q.toLowerCase()) || r.phone.includes(q.replace(/\D/g, ''))),
+          (!q || r.name.toLowerCase().includes(q.toLowerCase()) || (/\d/.test(q) && r.phone.includes(q.replace(/\D/g, '')))),
       ),
-    [rows, filter, q],
+    [all, filter, q],
   )
   const counts = {
-    registered: rows.filter((r) => r.status !== 'rejected').length,
-    five: rows.filter((r) => r.km === 5 && r.status !== 'rejected').length,
-    three: rows.filter((r) => r.km === 3 && r.status !== 'rejected').length,
-    pending: rows.filter((r) => r.status === 'pending').length,
+    registered: all.filter((r) => r.status !== 'rejected').length,
+    five: all.filter((r) => r.km === 5 && r.status !== 'rejected').length,
+    three: all.filter((r) => r.km === 3 && r.status !== 'rejected').length,
+    pending: all.filter((r) => r.status === 'pending').length,
   }
 
   function exportCsv() {
-    const head = ['Name', 'Age', 'Phone', 'Emergency', 'Distance (km)', 'Registered', 'Status', 'Payment screenshot']
-    const lines = shown.map((r) => [r.name, r.age, `+91${r.phone}`, `+91${r.emergency}`, r.km, formatDateTime(r.at), r.status, r.proof ? location.origin + r.proof : ''])
+    // Screenshot links are signed and stop working after an hour.
+    const head = ['Name', 'Age', 'Phone', 'Emergency', 'Distance (km)', 'Registered', 'Status', 'Payment screenshot (1-hour link)']
+    const lines = shown.map((r) => [r.name, r.age ?? '', `+91${r.phone}`, `+91${r.emergency}`, r.km, formatDateTime(r.at), r.status, r.proof ?? ''])
     const csv = [head, ...lines].map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
-    a.download = `registrations-batch-${batchLabel(nextEvent.batch)}.csv`
+    a.download = `registrations-batch-${batchLabel(event?.batch ?? 0)}.csv`
     a.click()
     URL.revokeObjectURL(a.href)
   }
@@ -380,16 +448,22 @@ function RegistrationsTab() {
   return (
     <Card>
       <div className="flex flex-wrap items-center gap-4">
-        <select className="h-12 rounded-lg bg-band px-4 text-sm font-normal outline-none" defaultValue={nextEvent.batch} aria-label="Event">
-          {[nextEvent, ...previousEvents].map((e) => (
-            <option key={e.batch} value={e.batch}>
+        <select
+          className="h-12 rounded-lg bg-band px-4 text-sm font-normal outline-none"
+          value={eventId}
+          onChange={(e) => setEventId(e.target.value)}
+          disabled={!events?.length}
+          aria-label="Event"
+        >
+          {events === undefined && <option value="">Loading runs…</option>}
+          {events?.length === 0 && <option value="">No runs posted yet</option>}
+          {events?.map((e) => (
+            <option key={e.id} value={e.id}>
               {e.title} · {formatLongDate(e.date)}
+              {e.status === 'draft' ? ' · draft' : ''}
             </option>
           ))}
         </select>
-        <span className="flex items-center gap-2 text-xs text-muted">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-ink" /> Live
-        </span>
         <input
           type="search"
           placeholder="Search name or phone"
@@ -447,13 +521,11 @@ function RegistrationsTab() {
             <tr key={r.id} className="transition-colors hover:bg-band">
               <td className="py-3">
                 <span className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-line font-display text-xs font-semibold text-muted">
-                    {r.name.split(' ').map((w) => w[0]).join('')}
-                  </span>
+                  <RunnerAvatar name={r.name} src={r.avatar} />
                   {r.name}
                 </span>
               </td>
-              <td className="py-3">{r.age}</td>
+              <td className="py-3">{r.age ?? '—'}</td>
               <td className="py-3">
                 <a href={`tel:+91${r.phone}`} className="underline-offset-4 hover:underline">{formatPhone(r.phone)}</a>
               </td>
@@ -486,8 +558,14 @@ function RegistrationsTab() {
           ))}
         </tbody>
       </table>
-      {shown.length === 0 && <p className="py-10 text-center text-sm text-muted">No registrations match.</p>}
-      {viewing && <ProofViewer reg={viewing} onClose={() => setViewing(null)} onSet={(s) => setStatus(viewing.id, s)} />}
+      {loadError && <div className="mt-6"><FormBanner>{loadError}</FormBanner></div>}
+      {rows === undefined && eventId && <p className="py-10 text-center text-sm text-muted">Loading registrations…</p>}
+      {events?.length === 0 && <p className="py-10 text-center text-sm text-muted">Post a run on the Event tab first.</p>}
+      {rows !== undefined && all.length === 0 && !loadError && <p className="py-10 text-center text-sm text-muted">No one has registered for this run yet.</p>}
+      {all.length > 0 && shown.length === 0 && <p className="py-10 text-center text-sm text-muted">No registrations match.</p>}
+      {viewing && (
+        <ProofViewer reg={viewing} feeInr={event?.feeInr ?? 0} onClose={() => setViewing(null)} onSet={(s) => setStatus(viewing.id, s)} />
+      )}
     </Card>
   )
 }

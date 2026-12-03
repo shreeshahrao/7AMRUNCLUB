@@ -46,9 +46,9 @@ export default function Login() {
 
   return (
     <AuthLayout photos={loginPhotos} wordmark="7AM Run Club" subline="Every run starts at 7.">
-      <FormIntro title="Welcome back" sub="Log in to register for runs and see your km." />
-      <GoogleButton returnTo={params.get('next') ?? '/profile'} />
-      <OrDivider />
+      <div className="mt-12">
+        <FormIntro title="Welcome back" sub="Log in to register for runs and see your km." />
+      </div>
       <form noValidate onSubmit={onSubmit} className={shake ? 'animate-[shake_300ms]' : ''}>
         <TextField
           label="Email"
@@ -83,13 +83,15 @@ export default function Login() {
             {busy ? 'Logging in…' : 'Log in'}
           </Button>
         </div>
-        <p className="mt-6 text-center text-sm text-muted">
-          New here?{' '}
-          <Link to={`/signup${params.get('next') ? `?next=${params.get('next')}` : ''}`} className="font-normal text-ink underline underline-offset-4">
-            Sign up
-          </Link>
-        </p>
       </form>
+      <OrDivider />
+      <GoogleButton returnTo={params.get('next') ?? '/profile'} />
+      <p className="mt-6 text-center text-sm text-muted">
+        New here?{' '}
+        <Link to={`/signup${params.get('next') ? `?next=${params.get('next')}` : ''}`} className="font-normal text-ink underline underline-offset-4">
+          Sign up
+        </Link>
+      </p>
     </AuthLayout>
   )
 }

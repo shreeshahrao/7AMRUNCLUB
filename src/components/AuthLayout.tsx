@@ -79,7 +79,7 @@ export function AuthLayout({
   const form = (
     <div className="relative flex items-center justify-center bg-page px-12 py-24">
       <Link to="/" className="absolute left-12 top-10 font-display text-[15px] font-semibold tracking-[0.08em] hover:opacity-70">
-        7AM
+        7AMRUNCLUB
       </Link>
       {topRight && <div className="absolute right-12 top-10">{topRight}</div>}
       <div className="-mt-6 w-full max-w-[400px]">{children}</div>
@@ -113,7 +113,7 @@ export function FormIntro({ eyebrow, title, sub }: { eyebrow?: string; title: st
   return (
     <div className="mb-10 animate-rise">
       {eyebrow && <p className="eyebrow mb-3 text-faint">{eyebrow}</p>}
-      <h1 tabIndex={-1} className="text-4xl font-light leading-[1.2] tracking-[-0.02em] outline-none">
+      <h1 tabIndex={-1} className="text-3xl font-light leading-[1.2] tracking-[-0.02em] outline-none">
         {title}
       </h1>
       {sub && <p className="mt-2 text-[15px] leading-6 text-faint">{sub}</p>}
