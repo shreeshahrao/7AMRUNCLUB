@@ -8,9 +8,7 @@ import Registration from './pages/Registration'
 import AdminEvents from './pages/admin/AdminEvents'
 import AdminMedia from './pages/admin/AdminMedia'
 import AdminLogin from './pages/auth/AdminLogin'
-import ForgotPassword from './pages/auth/ForgotPassword'
 import Login from './pages/auth/Login'
-import SignUp from './pages/auth/SignUp'
 import { useAuthReady, useSession } from './lib/session'
 
 function ScrollToTop() {
@@ -62,8 +60,9 @@ export default function App() {
         <Route path="/gallery" element={<Gallery />} />
         <Route path="/profile" element={<RequireRunner><Profile /></RequireRunner>} />
         <Route path="/login" element={<Login />} />
-        <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route path="/signup" element={<SignUp />} />
+        {/* Hidden: runners use Google only. The pages are kept in src/pages/auth. */}
+        <Route path="/forgot-password" element={<Navigate to="/login" replace />} />
+        <Route path="/signup" element={<Navigate to="/login" replace />} />
         <Route path="/admin/login" element={<AdminLogin />} />
         <Route path="/admin" element={<RequireAdmin><AdminEvents /></RequireAdmin>} />
         <Route path="/admin/media" element={<RequireAdmin><AdminMedia /></RequireAdmin>} />
