@@ -1,4 +1,5 @@
 import type { Distance, Status } from '../data/site'
+import { ageFrom, type Gender } from './profile'
 import { supabase } from './supabase'
 
 // ---------------------------------------------------------------------------
@@ -18,6 +19,8 @@ export async function submitRegistration(input: {
   emergency: string
   km: Distance
   proof: File
+  /** "Have you run with 7 AM RUN CLUB before?" */
+  ranBefore: boolean
   /** The admin's invite for this runner; lets them in while the run is closed or full. */
   inviteId?: string
 }): Promise<SubmitResult> {
@@ -35,6 +38,7 @@ export async function submitRegistration(input: {
     distance_km: input.km,
     payment_path: path,
     waiver_accepted_at: new Date().toISOString(),
+    ran_before: input.ranBefore,
     ...(input.inviteId ? { invite_id: input.inviteId } : {}),
   })
   if (!error) return { ok: true }
@@ -75,6 +79,9 @@ export interface AdminRegistrant {
   id: string
   name: string
   age: number | null
+  gender: Gender | null
+  /** Their answer to "Have you run with 7 AM RUN CLUB before?"; null if not asked then. */
+  ranBefore: boolean | null
   phone: string
   emergency: string
   km: Distance
@@ -194,6 +201,58 @@ export async function searchRunners(q: string): Promise<RunnerOption[]> {
   return data.map((p) => ({ id: p.id, name: p.full_name, email: p.email, phone: p.phone }))
 }
 
+export interface RunnerRow {
+  id: string
+  name: string
+  email: string
+  phone: string | null // null when it's still the Google sign-up placeholder
+  age: number | null
+  gender: Gender | null
+  location: string | null
+  avatar: string | null
+  joined: string
+  /** Runs registered for on the site (rejected ones not counted). */
+  runs: number
+  /** first = new to 7AM, returning = ran before, unknown = never registered / not answered. */
+  firstRun: 'first' | 'returning' | 'unknown'
+}
+
+/** Every signed-in runner, for Admin → Runners. */
+export async function fetchRunners(): Promise<RunnerRow[] | null> {
+  const { data, error } = await supabase
+    .from('profiles')
+    // '*' so this keeps working whichever optional columns exist yet.
+    .select('*, registrations(*)')
+    .eq('role', 'runner')
+    .order('created_at', { ascending: false })
+  if (error || !data) return null
+
+  const paths = data.flatMap((p) => (p.avatar_path ? [p.avatar_path as string] : []))
+  const avatars = await sign('avatars', paths)
+  return data.map((p) => {
+    const regs = ((p.registrations ?? []) as { status: Status; ran_before?: boolean | null }[]).filter((r) => r.status !== 'rejected')
+    const firstRun: RunnerRow['firstRun'] =
+      regs.some((r) => r.ran_before === true) || regs.length > 1
+        ? 'returning'
+        : regs.some((r) => r.ran_before === false)
+          ? 'first'
+          : 'unknown'
+    return {
+      id: p.id,
+      name: p.full_name,
+      email: p.email,
+      phone: p.phone && p.phone !== '0000000000' ? p.phone : null,
+      age: p.dob ? ageFrom(p.dob) : (p.age ?? null),
+      gender: (p.gender as Gender | null) ?? null,
+      location: p.location ?? null,
+      avatar: (p.avatar_path ? avatars.get(p.avatar_path) : undefined) ?? p.google_photo_url ?? null,
+      joined: p.created_at,
+      runs: regs.length,
+      firstRun,
+    }
+  })
+}
+
 export interface MyInvite {
   id: string
   eventId: string
@@ -227,8 +286,8 @@ export async function revokeInvite(id: string) {
 export async function fetchRegistrants(eventId: string): Promise<AdminRegistrant[] | null> {
   const { data, error } = await supabase
     .from('registrations')
-    // profiles(*) so this still works before the google_photo migration adds its column.
-    .select('id, full_name, phone, emergency_contact, distance_km, payment_path, status, created_at, profiles(*)')
+    // '*' so this keeps working whichever optional columns (ran_before, gender, …) exist yet.
+    .select('*, profiles(*)')
     .eq('event_id', eventId)
     .order('created_at', { ascending: false })
   if (error || !data) return null
@@ -236,19 +295,30 @@ export async function fetchRegistrants(eventId: string): Promise<AdminRegistrant
   const rows = data.map((r) => {
     const p = (Array.isArray(r.profiles) ? r.profiles[0] : r.profiles) as {
       age: number
+      dob?: string | null
+      gender?: Gender | null
       avatar_path: string | null
       google_photo_url?: string | null
     } | null
-    return { r, age: p?.age ?? null, avatarPath: p?.avatar_path ?? null, googlePhoto: p?.google_photo_url ?? null }
+    return {
+      r,
+      // From the date of birth when there is one, so it's right on the day of the run.
+      age: p?.dob ? ageFrom(p.dob) : (p?.age ?? null),
+      gender: p?.gender ?? null,
+      avatarPath: p?.avatar_path ?? null,
+      googlePhoto: p?.google_photo_url ?? null,
+    }
   })
   const [avatars, proofs] = await Promise.all([
     sign('avatars', rows.flatMap((x) => (x.avatarPath ? [x.avatarPath] : []))),
     sign('payment-proofs', rows.flatMap((x) => (x.r.payment_path ? [x.r.payment_path as string] : []))),
   ])
-  return rows.map(({ r, age, avatarPath, googlePhoto }) => ({
+  return rows.map(({ r, age, gender, avatarPath, googlePhoto }) => ({
     id: r.id,
     name: r.full_name,
     age,
+    gender,
+    ranBefore: (r.ran_before as boolean | null | undefined) ?? null,
     phone: r.phone,
     emergency: r.emergency_contact,
     km: r.distance_km as Distance,

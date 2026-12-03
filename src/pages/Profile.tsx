@@ -7,7 +7,7 @@ import { batchLabel, formatLongDate, formatPhone, type Status } from '../data/si
 import { signOut } from '../lib/auth'
 import { useMyRegistrations } from '../lib/events'
 import { useCountUp, useInView } from '../lib/hooks'
-import { ageFrom, useProfileExtras } from '../lib/profile'
+import { ageFrom, genderLabel, useProfileExtras } from '../lib/profile'
 import { reloadSession, useSession } from '../lib/session'
 
 /** One labelled detail on the runner card; empty ones nudge towards Edit profile. */
@@ -15,7 +15,8 @@ function InfoTile({ label, value, href, className }: { label: string; value: str
   return (
     <div className={cx('min-w-0 rounded-xl bg-band px-5 py-4', className)}>
       <dt className="text-[11px] uppercase tracking-[0.18em] text-faint">{label}</dt>
-      <dd className="mt-1.5 truncate text-[17px]">
+      {/* title shows the full value on hover when a long email is cut short */}
+      <dd className="mt-1.5 truncate text-[17px]" title={value ?? undefined}>
         {value === null ? (
           <span className="text-faint">Add in Edit profile</span>
         ) : href ? (
@@ -158,14 +159,15 @@ export default function Profile() {
               <p className="eyebrow">Details</p>
               <dl className="mt-6 grid grid-cols-2 gap-4">
                 <InfoTile label="Born" value={extras?.dob ? formatLongDate(extras.dob) : null} />
-                <InfoTile label="Location" value={extras?.location ?? null} />
+                <InfoTile label="Gender" value={genderLabel(extras?.gender ?? null)} />
                 <InfoTile label="Phone" value={`+91 ${formatPhone(session.phone)}`} href={`tel:+91${session.phone}`} />
                 <InfoTile
                   label="Emergency contact"
                   value={lastEmergency ? `+91 ${formatPhone(lastEmergency)}` : null}
                   href={lastEmergency ? `tel:+91${lastEmergency}` : undefined}
                 />
-                <InfoTile className="col-span-2" label="Email" value={session.email} href={`mailto:${session.email}`} />
+                <InfoTile label="Location" value={extras?.location ?? null} />
+                <InfoTile label="Email" value={session.email} href={`mailto:${session.email}`} />
               </dl>
             </div>
           </div>

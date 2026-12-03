@@ -2,8 +2,17 @@ import { useCallback, useEffect, useState } from 'react'
 import { googlePhotoOf } from './session'
 import { supabase } from './supabase'
 
+export type Gender = 'male' | 'female' | 'other'
+export const GENDERS: { value: Gender; label: string }[] = [
+  { value: 'male', label: 'Male' },
+  { value: 'female', label: 'Female' },
+  { value: 'other', label: 'Other' },
+]
+export const genderLabel = (g: Gender | null) => GENDERS.find((x) => x.value === g)?.label ?? null
+
 export interface ProfileExtras {
   dob: string | null // YYYY-MM-DD
+  gender: Gender | null
   location: string | null
   emergencyContact: string | null
   /** Photo uploaded in Edit profile (short-lived signed URL; the bucket is private), else the Google photo. */
@@ -38,6 +47,7 @@ async function fetchExtras(uid: string): Promise<ProfileExtras> {
   const google = (user ? googlePhotoOf(user) : null) ?? (data?.google_photo_url as string | undefined) ?? null
   return {
     dob: data?.dob ?? null,
+    gender: (data?.gender as Gender | null) ?? null,
     location: data?.location ?? null,
     emergencyContact: data?.emergency_contact ?? null,
     avatarUrl: uploaded ?? google,
@@ -59,6 +69,7 @@ export interface ProfileInput {
   fullName: string
   phone: string
   dob: string // age is worked out from it
+  gender: Gender | null
   location: string | null
   emergencyContact: string | null
   /** A new photo from Edit profile; null keeps the current one. */
@@ -79,10 +90,10 @@ export async function saveProfile(uid: string, input: ProfileInput): Promise<Sav
 
   const { error } = await supabase
     .from('profiles')
-    .update({ ...core, dob: input.dob, location: input.location, emergency_contact: input.emergencyContact })
+    .update({ ...core, dob: input.dob, gender: input.gender, location: input.location, emergency_contact: input.emergencyContact })
     .eq('id', uid)
   if (!error) return { ok: true }
-  // 42703 / PGRST204: the dob/location/emergency columns don't exist yet. Save the rest.
+  // 42703 / PGRST204: a newer column (dob, gender, location, emergency) doesn't exist yet. Save the rest.
   if (error.code === '42703' || error.code === 'PGRST204') {
     const retry = await supabase.from('profiles').update(core).eq('id', uid)
     return retry.error ? { ok: false, error: 'network' } : { ok: false, error: 'not-migrated' }

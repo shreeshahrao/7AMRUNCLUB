@@ -23,7 +23,7 @@ const formatTime = (hhmm: string) =>
   new Date(`2000-01-01T${hhmm}:00`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 const MAX_BYTES = 5 * 1024 * 1024
 const WAIVER =
-  'I am taking part in this run voluntarily and at my own risk. I confirm I am medically fit to run the distance I have chosen. 7AM Run Club, its organisers and volunteers are not responsible for any injury, illness, loss or damage that happens to me before, during or after the event.'
+  'I voluntarily participate in this event at my own risk. I confirm that I am medically fit to participate. I understand that 7AM RUN CLUB, its organizers, volunteers, and partners are not liable for any injury, loss, or damage arising from my participation. I also understand that photographs and videos may be taken during the event and grant 7AM RUN CLUB permission to use them for promotional purposes, including on social media and other marketing materials, without compensation. I am aware that the registration fee is not refundable at any cost.'
 
 function StepLabel({ n, children }: { n: number; children: string }) {
   return (
@@ -180,6 +180,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
   const [emergency, setEmergency] = useState('')
   const [proof, setProof] = useState<File | null>(null)
   const [agreed, setAgreed] = useState(false)
+  const [ranBefore, setRanBefore] = useState<boolean | null>(null) // "Have you run with 7 AM RUN CLUB before?"
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
@@ -215,6 +216,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
     emergency:
       emergency.length !== 10 ? 'Enter a 10-digit emergency contact' : emergency === phone ? "Emergency contact can't be your own number" : '',
     proof: !proof ? 'Upload your payment screenshot' : '',
+    ranBefore: ranBefore === null ? 'Tell us if you have run with us before' : '',
   }
   const show = (k: keyof typeof errors) => (submitted ? errors[k] : '')
 
@@ -222,7 +224,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
     e.preventDefault()
     setSubmitted(true)
     setBanner('')
-    if (Object.values(errors).some(Boolean) || !agreed || !proof || !distance || !session || !event.id) return
+    if (Object.values(errors).some(Boolean) || !agreed || !proof || !distance || ranBefore === null || !session || !event.id) return
     setBusy(true)
     const res = await submitRegistration({
       eventId: event.id,
@@ -232,6 +234,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
       emergency,
       km: distance,
       proof,
+      ranBefore,
       inviteId: invite === 'valid' && inviteId ? inviteId : undefined,
     })
     setBusy(false)
@@ -258,6 +261,15 @@ function RegistrationForm({ event }: { event: EventSummary }) {
       <main>
         <PageHeaderBand eyebrow={`${event.title} — Batch ${batchLabel(event.batch)}`} title="Registration" description={tagline} />
         <section className="bg-band pb-28">
+          {/* The admin's announcement, exactly as typed (line breaks and emoji kept). */}
+          {event.details?.trim() && (
+            <div className="container-site mb-6">
+              <div className="rounded-2xl bg-page p-10">
+                <p className="eyebrow text-faint">About this run</p>
+                <p className="mt-5 max-w-[760px] whitespace-pre-line break-words text-[17px] leading-8">{event.details.trim()}</p>
+              </div>
+            </div>
+          )}
           <div className="container-site grid grid-cols-12 items-start gap-6">
             {/* Left: event + payment */}
             <aside className="sticky top-24 col-span-5 space-y-6">
@@ -393,6 +405,31 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                   <div className="mt-10">
                     <StepLabel n={3}>Payment proof</StepLabel>
                     <ProofUpload file={proof} onFile={setProof} error={show('proof')} />
+                  </div>
+
+                  <div className="mt-8">
+                    <p className="mb-3 text-sm font-normal">Have you run with 7 AM RUN CLUB before?</p>
+                    <div role="radiogroup" aria-label="Have you run with 7 AM RUN CLUB before?" className="grid grid-cols-2 gap-3">
+                      {[
+                        { value: true, label: 'Yes' },
+                        { value: false, label: 'No, excited to run for the first time' },
+                      ].map((o) => (
+                        <button
+                          key={o.label}
+                          type="button"
+                          role="radio"
+                          aria-checked={ranBefore === o.value}
+                          onClick={() => setRanBefore(o.value)}
+                          className={cx(
+                            'min-h-14 rounded-lg px-5 py-3 text-left text-[15px] transition-colors',
+                            ranBefore === o.value ? 'bg-ink text-page' : 'bg-band text-ink hover:bg-pill',
+                          )}
+                        >
+                          {o.label}
+                        </button>
+                      ))}
+                    </div>
+                    {show('ranBefore') && <p className="mt-2 text-[13px] font-normal">! {show('ranBefore')}</p>}
                   </div>
 
                   <label className="mt-8 flex cursor-pointer items-start gap-3 text-sm leading-relaxed text-muted">

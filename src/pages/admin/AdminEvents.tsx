@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { CROPS, CropDialog, type CropSpec } from '../../components/CropDialog'
+import { NO_FILTER, RunnerFilterBar, firstRunLabel, matches, type FirstRun, type RunnerFilter } from '../../components/RunnerFilters'
+import { genderLabel } from '../../lib/profile'
 import { AdminNav, Footer } from '../../components/SiteChrome'
 import { FormBanner, TextField } from '../../components/forms'
 import { Button, PageHeaderBand, cx } from '../../components/ui'
@@ -470,10 +472,13 @@ function EventTab() {
               <label className="mb-2 block text-sm font-normal" htmlFor="details">
                 Run details
               </label>
+              <p className="-mt-1 mb-2 text-xs text-faint">
+                Shown at the top of the Registration page exactly as typed: line breaks and emoji are kept. {f.details.length}/2000
+              </p>
               <textarea
                 id="details"
-                rows={4}
-                maxLength={1000}
+                rows={10}
+                maxLength={2000}
                 value={f.details}
                 onChange={set('details')}
                 className="w-full resize-y rounded-lg bg-band px-6 py-4 text-base font-normal outline-none focus:ring-2 focus:ring-ink/60"
@@ -667,12 +672,15 @@ function ProofViewer({ reg, feeInr, onClose, onSet }: { reg: AdminRegistrant; fe
   )
 }
 
+const firstRunOf = (r: AdminRegistrant): FirstRun => (r.ranBefore === null ? 'unknown' : r.ranBefore ? 'returning' : 'first')
+
 function RegistrationsTab() {
   const [events, setEvents] = useState<AdminEventOption[] | undefined>(undefined)
   const [eventId, setEventId] = useState<string>('')
   const [rows, setRows] = useState<AdminRegistrant[] | undefined>(undefined)
   const [loadError, setLoadError] = useState('')
   const [filter, setFilter] = useState<'all' | 5 | 3 | Status>('all')
+  const [rf, setRf] = useState<RunnerFilter>(NO_FILTER)
   const [q, setQ] = useState('')
   const [viewing, setViewing] = useState<AdminRegistrant | null>(null)
   const event = events?.find((e) => e.id === eventId)
@@ -720,9 +728,10 @@ function RegistrationsTab() {
       all.filter(
         (r) =>
           (filter === 'all' || r.km === filter || r.status === filter) &&
+          matches(rf, { age: r.age, gender: r.gender, firstRun: firstRunOf(r) }) &&
           (!q || r.name.toLowerCase().includes(q.toLowerCase()) || (/\d/.test(q) && r.phone.includes(q.replace(/\D/g, '')))),
       ),
-    [all, filter, q],
+    [all, filter, rf, q],
   )
   const counts = {
     registered: all.filter((r) => r.status !== 'rejected').length,
@@ -733,8 +742,19 @@ function RegistrationsTab() {
 
   function exportCsv() {
     // Screenshot links are signed and stop working after an hour.
-    const head = ['Name', 'Age', 'Phone', 'Emergency', 'Distance (km)', 'Registered', 'Status', 'Payment screenshot (1-hour link)']
-    const lines = shown.map((r) => [r.name, r.age ?? '', `+91${r.phone}`, `+91${r.emergency}`, r.km, formatDateTime(r.at), r.status, r.proof ?? ''])
+    const head = ['Name', 'Age', 'Gender', 'First run with 7AM', 'Phone', 'Emergency', 'Distance (km)', 'Registered', 'Status', 'Payment screenshot (1-hour link)']
+    const lines = shown.map((r) => [
+      r.name,
+      r.age ?? '',
+      genderLabel(r.gender) ?? '',
+      r.ranBefore === null ? '' : r.ranBefore ? 'No' : 'Yes',
+      `+91${r.phone}`,
+      `+91${r.emergency}`,
+      r.km,
+      formatDateTime(r.at),
+      r.status,
+      r.proof ?? '',
+    ])
     const csv = [head, ...lines].map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
@@ -797,7 +817,11 @@ function RegistrationsTab() {
         ))}
       </div>
 
-      <div className="mt-8 flex gap-2">
+      <div className="mt-8">
+        <RunnerFilterBar value={rf} onChange={setRf} />
+      </div>
+
+      <div className="mt-4 flex items-center gap-2">
         {filters.map((f) => (
           <button
             key={String(f.key)}
@@ -811,12 +835,17 @@ function RegistrationsTab() {
             {f.label}
           </button>
         ))}
+        {all.length > 0 && (
+          <span className="ml-auto text-xs text-faint">
+            Showing {shown.length} of {all.length}
+          </span>
+        )}
       </div>
 
       <table className="mt-6 w-full text-left text-sm">
         <thead className="sticky top-20 bg-page">
           <tr className="border-b border-ink text-xs uppercase tracking-[0.12em] text-faint">
-            {['Runner', 'Age', 'Phone', 'Emergency', 'Km', 'Payment', 'Registered', 'Status'].map((h) => (
+            {['Runner', 'Age', 'Gender', 'First run', 'Phone', 'Emergency', 'Km', 'Payment', 'Registered', 'Status'].map((h) => (
               <th key={h} className="py-3 font-normal">
                 {h}
               </th>
@@ -833,6 +862,8 @@ function RegistrationsTab() {
                 </span>
               </td>
               <td className="py-3">{r.age ?? '—'}</td>
+              <td className="py-3">{genderLabel(r.gender) ?? '—'}</td>
+              <td className="py-3">{firstRunLabel[firstRunOf(r)]}</td>
               <td className="py-3">
                 <a href={`tel:+91${r.phone}`} className="underline-offset-4 hover:underline">{formatPhone(r.phone)}</a>
               </td>

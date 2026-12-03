@@ -1,8 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { AVATAR_MAX_BYTES, AVATAR_PICK_MAX_BYTES, AVATAR_TYPES, MAX_AGE, MIN_AGE, saveProfile, type ProfileExtras } from '../lib/profile'
+import {
+  AVATAR_MAX_BYTES,
+  AVATAR_PICK_MAX_BYTES,
+  AVATAR_TYPES,
+  GENDERS,
+  MAX_AGE,
+  MIN_AGE,
+  saveProfile,
+  type Gender,
+  type ProfileExtras,
+} from '../lib/profile'
 import { CROPS, CropDialog } from './CropDialog'
 import type { Session } from '../lib/session'
-import { FormBanner, PhoneField, TextField } from './forms'
+import { FormBanner, PhoneField, SelectField, TextField } from './forms'
 import { Button } from './ui'
 
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -43,6 +53,7 @@ export function ProfileDialog({
   // Google sign-ups start with a placeholder phone; don't prefill it.
   const [phone, setPhone] = useState(session.phone === '0000000000' ? '' : session.phone)
   const [dob, setDob] = useState(extras.dob ?? '')
+  const [gender, setGender] = useState<Gender | ''>(extras.gender ?? '')
   const [location, setLocation] = useState(extras.location ?? '')
   const [emergency, setEmergency] = useState(extras.emergencyContact ?? '')
   const fileInput = useRef<HTMLInputElement>(null)
@@ -97,6 +108,7 @@ export function ProfileDialog({
         : dob < earliest
           ? `Runners must be ${MAX_AGE} or younger`
           : '',
+    gender: completing && !gender ? 'Choose your gender' : '',
     location: completing && !location.trim() ? 'Enter where you live' : '',
     emergency:
       completing && !emergency
@@ -119,6 +131,7 @@ export function ProfileDialog({
       fullName: name,
       phone,
       dob,
+      gender: gender || null,
       location: location.trim() || null,
       emergencyContact: emergency || null,
       photo: completing ? null : photo,
@@ -128,7 +141,7 @@ export function ProfileDialog({
       if (res.error === 'not-migrated') onSaved(true) // name, phone, age and photo did save; keep the note visible
       return setBanner(
         res.error === 'not-migrated'
-          ? "Name, phone, age and photo are saved. Date of birth, location and emergency contact can't be saved until the latest database update is run."
+          ? "Name, phone, age and photo are saved. The other details can't be saved until the latest database update is run."
           : res.error === 'upload'
             ? "Couldn't upload your photo. Check your internet and try again."
             : "Couldn't save your profile. Check your internet and try again.",
@@ -202,7 +215,7 @@ export function ProfileDialog({
           </>
         )}
 
-        {/* Name, email, phone, date of birth, location, emergency contact. Age isn't a field: it's worked out from the date of birth. */}
+        {/* Name, email, phone, date of birth, gender, location, emergency contact. Age isn't a field: it's worked out from the date of birth. */}
         <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-4">
           <TextField
             className="col-span-2"
@@ -233,6 +246,14 @@ export function ProfileDialog({
             onChange={(e) => setDob(e.target.value)}
             error={show('dob')}
           />
+          <SelectField
+            label="Gender"
+            placeholder="Select"
+            options={GENDERS}
+            value={gender}
+            onChange={(e) => setGender(e.target.value as Gender)}
+            error={show('gender')}
+          />
           <TextField
             label="Location"
             placeholder="e.g. Mangaluru"
@@ -243,6 +264,7 @@ export function ProfileDialog({
             error={show('location')}
           />
           <PhoneField
+            className="col-span-2"
             label="Emergency contact"
             value={emergency}
             onChange={setEmergency}

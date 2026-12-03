@@ -7,6 +7,7 @@ import Profile from './pages/Profile'
 import Registration from './pages/Registration'
 import AdminEvents from './pages/admin/AdminEvents'
 import AdminMedia from './pages/admin/AdminMedia'
+import AdminRunners from './pages/admin/AdminRunners'
 import AdminLogin from './pages/auth/AdminLogin'
 import Login from './pages/auth/Login'
 import { useAuthReady, useSession } from './lib/session'
@@ -66,6 +67,7 @@ export default function App() {
         <Route path="/signup" element={<Navigate to="/login" replace />} />
         <Route path="/admin/login" element={<AdminLogin />} />
         <Route path="/admin" element={<RequireAdmin><AdminEvents /></RequireAdmin>} />
+        <Route path="/admin/runners" element={<RequireAdmin><AdminRunners /></RequireAdmin>} />
         <Route path="/admin/media" element={<RequireAdmin><AdminMedia /></RequireAdmin>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

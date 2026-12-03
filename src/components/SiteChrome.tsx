@@ -107,6 +107,7 @@ export function Footer() {
 const adminTabs = [
   { to: '/admin?tab=event', label: 'Event', match: (p: string, t: string | null) => p === '/admin' && t !== 'registrations' },
   { to: '/admin?tab=registrations', label: 'Registrations', match: (p: string, t: string | null) => p === '/admin' && t === 'registrations' },
+  { to: '/admin/runners', label: 'Runners', match: (p: string) => p === '/admin/runners' },
   { to: '/admin/media', label: 'Media', match: (p: string) => p === '/admin/media' },
 ]
 

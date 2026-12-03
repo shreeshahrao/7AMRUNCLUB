@@ -42,6 +42,7 @@ export async function fetchUpcomingEvent(): Promise<EventSummary | null> {
     registered: Number(counts?.[0]?.registered ?? 0),
     maxRunners: e.max_runners,
     registrationOpen: e.registration_open,
+    details: e.details ?? '',
     highlights,
   }
 }

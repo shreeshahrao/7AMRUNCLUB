@@ -38,6 +38,49 @@ export function TextField({
   )
 }
 
+/** A dropdown styled like TextField, with a chevron in place of the native arrow. */
+export function SelectField({
+  label,
+  error,
+  className,
+  placeholder,
+  options,
+  ...rest
+}: ComponentProps<'select'> & { label: string; error?: string; placeholder?: string; options: { value: string; label: string }[] }) {
+  const id = useId()
+  return (
+    <div className={className}>
+      <label htmlFor={id} className="mb-2 block text-sm font-normal">
+        {label}
+      </label>
+      <div className="relative">
+        <select
+          id={id}
+          aria-invalid={!!error}
+          aria-describedby={error ? `${id}-err` : undefined}
+          className={cx(inputClass, 'cursor-pointer appearance-none pr-12', !rest.value && 'text-faint', error && 'shadow-[inset_2px_0_0_#2b2b2b]')}
+          {...rest}
+        >
+          {placeholder && (
+            <option value="" disabled>
+              {placeholder}
+            </option>
+          )}
+          {options.map((o) => (
+            <option key={o.value} value={o.value} className="text-ink">
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <svg className="pointer-events-none absolute right-5 top-1/2 -translate-y-1/2" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </div>
+      <FieldError id={`${id}-err`} message={error} />
+    </div>
+  )
+}
+
 /** "+91" prefix segment, then 10 digits shown as "98765 43210". */
 export function PhoneField({
   label,
