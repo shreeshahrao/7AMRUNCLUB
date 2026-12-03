@@ -1,13 +1,15 @@
-// Static HTML snapshot of all 10 pages, for SketchXFlow's "Import code"
+// Static HTML snapshot of the public pages, for SketchXFlow's "Import code"
 // (it reads plain HTML + CSS + pictures and cannot run the React app).
 //
 //   npm run export:static
 //
-// Builds the site, serves it with `vite preview`, renders every route in headless
-// Chromium and writes sketchxflow-export/: one .html per page, styles.css, images/.
-// Guarded pages (Registration, Profile, Admin) are rendered with a fake signed-in
-// admin that exists only inside the headless browser; nothing is sent to Supabase
-// with it except the read the app already makes.
+// Builds the site, serves it with `vite preview`, renders every public route in
+// headless Chromium and writes sketchxflow-export/: one .html per page, styles.css,
+// images/. Pages are captured logged out, exactly as a visitor sees them.
+//
+// Static HTML cannot check a login, so the pages behind one (Registration, Profile,
+// Admin event, Admin media) are NOT exported: links to them point at the login page
+// the live site would redirect to, so the preview never shows them to a visitor.
 //
 // Chromium: set CHROME_PATH, or it uses the newest browser Playwright has cached.
 
@@ -26,25 +28,20 @@ const BASE = `http://localhost:${PORT}`
 // route → output file. Names are flat so every link is a sibling file.
 const PAGES = [
   ['/', 'index.html'],
-  ['/register', 'register.html'],
   ['/gallery', 'gallery.html'],
-  ['/profile', 'profile.html'],
   ['/login', 'login.html'],
   ['/forgot-password', 'forgot-password.html'],
   ['/signup', 'signup.html'],
   ['/admin/login', 'admin-login.html'],
-  ['/admin', 'admin.html'],
-  ['/admin/media', 'admin-media.html'],
 ]
-const FILE_FOR = new Map(PAGES)
-
-const SAMPLE_USER = {
-  id: '00000000-0000-4000-8000-000000000007',
-  email: 'runner@7amrunclub.in',
-  name: 'Aarav Shetty',
-  age: 27,
-  phone: '9876543210',
-}
+// Guarded routes → where App.tsx's RequireRunner / RequireAdmin send a logged-out visitor.
+const GUARDED = [
+  ['/register', 'login.html'],
+  ['/profile', 'login.html'],
+  ['/admin', 'admin-login.html'],
+  ['/admin/media', 'admin-login.html'],
+]
+const FILE_FOR = new Map([...PAGES, ...GUARDED])
 
 function chromePath() {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH
@@ -59,14 +56,7 @@ function chromePath() {
   throw new Error('No Chromium found. Set CHROME_PATH or run `npx playwright install chromium`.')
 }
 
-function supabaseRef() {
-  const env = readFileSync(join(ROOT, '.env.local'), 'utf8')
-  const url = env.match(/VITE_SUPABASE_URL=(\S+)/)?.[1]
-  if (!url) throw new Error('VITE_SUPABASE_URL missing from .env.local')
-  return new URL(url).hostname.split('.')[0]
-}
-
-/** "/gallery" → "gallery.html", "/#upcoming" → "index.html#upcoming"; anything else unchanged. */
+/** "/gallery" → "gallery.html", "/#upcoming" → "index.html#upcoming", "/register" → "login.html". */
 function localHref(href) {
   if (!href.startsWith('/') || href.startsWith('//')) return href
   const [pathAndQuery, hash] = href.split('#')
@@ -103,36 +93,8 @@ const browser = await chromium.launch({ executablePath: chromePath() })
 
 try {
   await waitForServer()
-  const ref = supabaseRef()
-  const now = Math.floor(Date.now() / 1000)
-  const session = {
-    access_token: 'static-export',
-    refresh_token: 'static-export',
-    token_type: 'bearer',
-    expires_in: 3600,
-    expires_at: now + 3600,
-    user: {
-      id: SAMPLE_USER.id,
-      aud: 'authenticated',
-      role: 'authenticated',
-      email: SAMPLE_USER.email,
-      app_metadata: {},
-      user_metadata: { full_name: SAMPLE_USER.name },
-      created_at: new Date().toISOString(),
-    },
-  }
-
+  // A fresh context has no stored Supabase session, so every page renders logged out.
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
-  await context.addInitScript(
-    ([key, value]) => localStorage.setItem(key, value),
-    [`sb-${ref}-auth-token`, JSON.stringify(session)],
-  )
-  // The app's only profile read: answer it with the sample admin.
-  await context.route('**/rest/v1/profiles**', (route) => {
-    const row = { full_name: SAMPLE_USER.name, age: SAMPLE_USER.age, phone: SAMPLE_USER.phone, role: 'admin' }
-    const wantsObject = (route.request().headers()['accept'] ?? '').includes('vnd.pgrst.object')
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(wantsObject ? row : [row]) })
-  })
 
   for (const [route, file] of PAGES) {
     const page = await context.newPage()
