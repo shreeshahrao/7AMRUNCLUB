@@ -1,0 +1,8 @@
+<svg class="w-full h-full text-ink stamp-spin" viewBox="0 0 120 120" aria-hidden="true" focusable="false" width="111.98863220214844" height="111.98863220214844" xmlns="http://www.w3.org/2000/svg" color="rgb(43, 43, 43)" style="color: rgb(43, 43, 43);">
+<defs>
+<path d="M 60, 60 m -44, 0 a 44,44 0 1,1 88,0 a 44,44 0 1,1 -88,0" id="stampCircle"/>
+</defs>
+<text fill="rgb(43, 43, 43)" font-family="JetBrains Mono, monospace" font-size="9.5" letter-spacing="2.4">
+<textPath href="#stampCircle">HARBOUR SUNRISE RUN • BATCH 04 • OPS •</textPath>
+</text>
+</svg>
