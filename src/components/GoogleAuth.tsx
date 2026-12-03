@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from 'react'
-import { completeProfile, signInWithGoogle } from '../lib/auth'
+import { useState } from 'react'
+import { signInWithGoogle } from '../lib/auth'
+import { useProfileExtras } from '../lib/profile'
 import { needsDetails, reloadSession, useSession } from '../lib/session'
-import { FormBanner, PhoneField, TextField } from './forms'
-import { Button } from './ui'
+import { ProfileDialog } from './ProfileDialog'
 
 /** Google's own button style (white, grey border, coloured "G"): the one brand exception to the monochrome rule. */
 export function GoogleButton({ returnTo, label = 'Continue with Google' }: { returnTo: string; label?: string }) {
@@ -48,63 +48,14 @@ export function OrDivider() {
   )
 }
 
-/** One-time step for Google accounts: the club needs age and phone, which Google doesn't provide. */
+/**
+ * One-time step after a first Google sign-in: Google gives only name, email and photo,
+ * so the club asks for phone, date of birth, location and emergency contact.
+ */
 export function CompleteProfileGate() {
   const session = useSession()
-  const [age, setAge] = useState('')
-  const [phone, setPhone] = useState('')
-  const [submitted, setSubmitted] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [banner, setBanner] = useState('')
-  if (!session || !needsDetails(session)) return null
-
-  const ageError = !/^\d{1,2}$/.test(age) || +age < 10 || +age > 90 ? 'Enter your age (10–90)' : ''
-  const phoneError = !phone ? 'Enter your phone number' : phone.length !== 10 ? 'Enter a 10-digit phone number' : ''
-
-  async function save(e: FormEvent) {
-    e.preventDefault()
-    setSubmitted(true)
-    if (ageError || phoneError || !session) return
-    setBusy(true)
-    const res = await completeProfile(session.uid, +age, phone)
-    if (!res.ok) {
-      setBusy(false)
-      return setBanner("Couldn't save your details. Check your internet and try again.")
-    }
-    await reloadSession()
-    setBusy(false)
-  }
-
-  return (
-    <div role="dialog" aria-modal="true" aria-labelledby="complete-title" className="fixed inset-0 z-[200] flex items-center justify-center bg-ink/70 p-6">
-      <form noValidate onSubmit={save} className="w-full max-w-[440px] animate-rise rounded-2xl bg-page p-10">
-        <p className="eyebrow text-faint">One last step</p>
-        <h2 id="complete-title" className="mt-3 text-[32px] font-light leading-tight tracking-[-0.02em]">
-          Complete your profile
-        </h2>
-        <p className="mt-2 text-[15px] leading-6 text-faint">Hi {session.name.split(' ')[0]}! The club needs your age and phone number for runs.</p>
-        <div className="mt-8 grid grid-cols-[112px_1fr] gap-4">
-          <TextField
-            label="Age"
-            inputMode="numeric"
-            placeholder="Age"
-            maxLength={2}
-            autoFocus
-            value={age}
-            onChange={(e) => setAge(e.target.value.replace(/\D/g, ''))}
-          />
-          <PhoneField label="Phone number" value={phone} onChange={setPhone} />
-        </div>
-        {submitted && (ageError || phoneError) && (
-          <p role="alert" className="mt-2 text-[13px] font-normal">! {ageError || phoneError}</p>
-        )}
-        <div className="mt-8">
-          {banner && <FormBanner>{banner}</FormBanner>}
-          <Button type="submit" arrow={!busy} disabled={busy} className="w-full">
-            {busy ? 'Saving…' : 'Save and continue'}
-          </Button>
-        </div>
-      </form>
-    </div>
-  )
+  const open = !!session && needsDetails(session)
+  const { extras } = useProfileExtras(open ? session.uid : undefined)
+  if (!open || !extras) return null
+  return <ProfileDialog mode="complete" session={session} extras={extras} onSaved={() => reloadSession()} />
 }

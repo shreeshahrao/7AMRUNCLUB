@@ -85,10 +85,3 @@ export async function signInWithGoogle(returnTo: string): Promise<Result> {
   })
   return error ? { ok: false, error: toError(error) } : { ok: true }
 }
-
-/** Saves age + phone for accounts created through Google (which only gives name and email). */
-export async function completeProfile(uid: string, age: number, phone: string): Promise<Result> {
-  const { error } = await supabase.from('profiles').update({ age, phone }).eq('id', uid)
-  if (error) return { ok: false, error: 'unknown' }
-  return { ok: true }
-}

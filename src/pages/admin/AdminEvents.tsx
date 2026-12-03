@@ -319,7 +319,7 @@ function RunnerAvatar({ name, src, size = 40 }: { name: string; src: string | nu
       className="flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-line font-display text-xs font-semibold text-muted"
       style={{ width: size, height: size }}
     >
-      {src ? <img src={src} alt={`${name}'s profile photo`} className="h-full w-full object-cover" /> : initialsOf(name)}
+      {src ? <img src={src} alt={`${name}'s profile photo`} referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : initialsOf(name)}
     </span>
   )
 }
