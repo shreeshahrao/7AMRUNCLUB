@@ -9,7 +9,7 @@ export default function Login() {
   const [params] = useSearchParams()
   return (
     <AuthLayout photos={loginPhotos} wordmark="7AM Run Club" subline="Every run starts at 7.">
-      <div className="mt-12">
+      <div className="mt-12 text-center">
         <FormIntro title="Welcome back" sub="Log in to register for runs and see your km." />
       </div>
       <GoogleButton returnTo={params.get('next') ?? '/profile'} />

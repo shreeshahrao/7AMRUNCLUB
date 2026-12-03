@@ -78,7 +78,7 @@ export function AuthLayout({
   const panel = <PhotoPanel photos={photos} wordmark={wordmark} subline={subline} tag={tag} />
   const form = (
     <div className="relative flex items-center justify-center bg-page px-12 py-24">
-      <Link to="/" className="absolute left-12 top-10 font-display text-[15px] font-semibold tracking-[0.08em] hover:opacity-70">
+      <Link to="/" className="absolute left-1/2 top-10 -translate-x-1/2 font-display text-[15px] font-semibold tracking-[0.08em] hover:opacity-70">
         7AMRUNCLUB
       </Link>
       {topRight && <div className="absolute right-12 top-10">{topRight}</div>}
