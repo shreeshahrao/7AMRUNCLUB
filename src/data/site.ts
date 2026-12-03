@@ -38,7 +38,7 @@ export interface Photo {
   fit?: 'cover' | 'contain'
 }
 
-export const tagline = 'Early miles. Good people. Every run starts at 7.'
+export const tagline = 'Run. Meet. Connect. Your pace. Your people.'
 
 export const instagramUrl = 'https://www.instagram.com/7amrunclub/'
 export const whatsappCommunityUrl = 'https://chat.whatsapp.com/IP9wcxCUyevGJFgL2FpcY4'

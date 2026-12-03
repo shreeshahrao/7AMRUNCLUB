@@ -60,7 +60,7 @@ export interface AdminRegistrant {
   phone: string
   emergency: string
   km: Distance
-  avatar: string | null // the runner's Google photo
+  avatar: string | null // uploaded profile photo (signed URL), else their Google photo
   proof: string | null // signed URL of the payment screenshot
   at: string
   status: Status
@@ -69,7 +69,7 @@ export interface AdminRegistrant {
 const SIGNED_FOR = 60 * 60 // seconds
 
 /** Signed URLs for private files, keyed by path. Missing or failed paths are left out. */
-async function sign(bucket: 'payment-proofs', paths: string[]) {
+async function sign(bucket: 'avatars' | 'payment-proofs', paths: string[]) {
   const unique = [...new Set(paths)]
   if (unique.length === 0) return new Map<string, string>()
   const { data } = await supabase.storage.from(bucket).createSignedUrls(unique, SIGNED_FOR)
@@ -96,18 +96,26 @@ export async function fetchRegistrants(eventId: string): Promise<AdminRegistrant
   if (error || !data) return null
 
   const rows = data.map((r) => {
-    const p = (Array.isArray(r.profiles) ? r.profiles[0] : r.profiles) as { age: number; google_photo_url?: string | null } | null
-    return { r, age: p?.age ?? null, googlePhoto: p?.google_photo_url ?? null }
+    const p = (Array.isArray(r.profiles) ? r.profiles[0] : r.profiles) as {
+      age: number
+      avatar_path: string | null
+      google_photo_url?: string | null
+    } | null
+    return { r, age: p?.age ?? null, avatarPath: p?.avatar_path ?? null, googlePhoto: p?.google_photo_url ?? null }
   })
-  const proofs = await sign('payment-proofs', rows.flatMap((x) => (x.r.payment_path ? [x.r.payment_path as string] : [])))
-  return rows.map(({ r, age, googlePhoto }) => ({
+  const [avatars, proofs] = await Promise.all([
+    sign('avatars', rows.flatMap((x) => (x.avatarPath ? [x.avatarPath] : []))),
+    sign('payment-proofs', rows.flatMap((x) => (x.r.payment_path ? [x.r.payment_path as string] : []))),
+  ])
+  return rows.map(({ r, age, avatarPath, googlePhoto }) => ({
     id: r.id,
     name: r.full_name,
     age,
     phone: r.phone,
     emergency: r.emergency_contact,
     km: r.distance_km as Distance,
-    avatar: googlePhoto,
+    // Photo uploaded in Edit profile first, then the Google one.
+    avatar: (avatarPath ? avatars.get(avatarPath) : undefined) ?? googlePhoto,
     proof: r.payment_path ? (proofs.get(r.payment_path) ?? null) : null,
     at: r.created_at,
     status: r.status as Status,

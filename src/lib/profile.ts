@@ -6,14 +6,17 @@ export interface ProfileExtras {
   dob: string | null // YYYY-MM-DD
   location: string | null
   emergencyContact: string | null
-  /** The runner's Google account photo; there is no uploading. */
+  /** Photo uploaded in Edit profile (short-lived signed URL; the bucket is private), else the Google photo. */
   avatarUrl: string | null
+  hasUploadedPhoto: boolean
 }
 
-type SaveResult = { ok: true } | { ok: false; error: 'not-migrated' | 'network' }
+type SaveResult = { ok: true } | { ok: false; error: 'not-migrated' | 'upload' | 'network' }
 
 export const MIN_AGE = 16
 export const MAX_AGE = 90
+export const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+export const AVATAR_MAX_BYTES = 1024 * 1024 // 1 MB, matching the avatars bucket's limit
 
 /** Whole years between dob and today. */
 export function ageFrom(dob: string) {
@@ -27,13 +30,17 @@ export function ageFrom(dob: string) {
 async function fetchExtras(uid: string): Promise<ProfileExtras> {
   // select('*') so this still works before the dob/location migration has been run.
   const { data } = await supabase.from('profiles').select('*').eq('id', uid).maybeSingle()
+  const path = (data?.avatar_path as string | null) ?? null
+  const uploaded = path ? ((await supabase.storage.from('avatars').createSignedUrl(path, 60 * 60)).data?.signedUrl ?? null) : null
   // Straight from the sign-in, so it shows even before the google_photo migration.
   const user = (await supabase.auth.getSession()).data.session?.user
+  const google = (user ? googlePhotoOf(user) : null) ?? (data?.google_photo_url as string | undefined) ?? null
   return {
     dob: data?.dob ?? null,
     location: data?.location ?? null,
     emergencyContact: data?.emergency_contact ?? null,
-    avatarUrl: (user ? googlePhotoOf(user) : null) ?? (data?.google_photo_url as string | undefined) ?? null,
+    avatarUrl: uploaded ?? google,
+    hasUploadedPhoto: !!uploaded,
   }
 }
 
@@ -53,12 +60,21 @@ export interface ProfileInput {
   dob: string // age is worked out from it
   location: string | null
   emergencyContact: string | null
+  /** A new photo from Edit profile; null keeps the current one. */
+  photo?: File | null
 }
 
-/** Saves every editable detail. Email and photo are never changed here. */
+/** Saves every editable detail, uploading a new photo first if there is one. Email is never changed. */
 export async function saveProfile(uid: string, input: ProfileInput): Promise<SaveResult> {
   // Columns from the first migration, so they save even before the dob/location one has run.
-  const core = { full_name: input.fullName.trim(), phone: input.phone, age: ageFrom(input.dob) }
+  const core: Record<string, unknown> = { full_name: input.fullName.trim(), phone: input.phone, age: ageFrom(input.dob) }
+
+  if (input.photo) {
+    const path = `${uid}/avatar`
+    const { error } = await supabase.storage.from('avatars').upload(path, input.photo, { upsert: true, contentType: input.photo.type })
+    if (error) return { ok: false, error: 'upload' }
+    core.avatar_path = path
+  }
 
   const { error } = await supabase
     .from('profiles')

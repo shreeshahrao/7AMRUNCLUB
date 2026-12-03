@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { MAX_AGE, MIN_AGE, ageFrom, saveProfile, type ProfileExtras } from '../lib/profile'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { AVATAR_MAX_BYTES, AVATAR_TYPES, MAX_AGE, MIN_AGE, saveProfile, type ProfileExtras } from '../lib/profile'
 import type { Session } from '../lib/session'
 import { FormBanner, PhoneField, TextField } from './forms'
 import { Button } from './ui'
@@ -16,11 +16,12 @@ export const initialsOf = (name: string) =>
     .toUpperCase()
 
 /**
- * Every profile detail except email, which never changes, and the photo, which is the
- * runner's Google photo. Age is always worked out from the date of birth.
- * - "edit": from the Profile page; location and emergency contact are optional.
- * - "complete": the one-time step after a first Google sign-in. Everything is required
- *   and it can't be dismissed.
+ * Every profile detail except email, which never changes. Age is always worked out
+ * from the date of birth.
+ * - "edit": from the Profile page; the photo can be changed here (it starts as the
+ *   Google photo), and location and emergency contact are optional.
+ * - "complete": the one-time step after a first Google sign-in. No photo step (the
+ *   Google one is used), everything is required and it can't be dismissed.
  */
 export function ProfileDialog({
   mode,
@@ -43,9 +44,28 @@ export function ProfileDialog({
   const [dob, setDob] = useState(extras.dob ?? '')
   const [location, setLocation] = useState(extras.location ?? '')
   const [emergency, setEmergency] = useState(extras.emergencyContact ?? '')
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [photo, setPhoto] = useState<File | null>(null)
+  const [preview, setPreview] = useState<string | null>(null)
+  const [photoError, setPhotoError] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [banner, setBanner] = useState('')
+
+  useEffect(() => {
+    if (!photo) return setPreview(null)
+    const url = URL.createObjectURL(photo)
+    setPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [photo])
+
+  function pick(f?: File) {
+    if (!f) return
+    if (!AVATAR_TYPES.includes(f.type)) return setPhotoError('Choose a JPG, PNG or WebP photo.')
+    if (f.size > AVATAR_MAX_BYTES) return setPhotoError('That photo is over 1 MB. Choose a smaller one.')
+    setPhotoError('')
+    setPhoto(f)
+  }
 
   useEffect(() => {
     if (!onClose) return
@@ -91,14 +111,17 @@ export function ProfileDialog({
       dob,
       location: location.trim() || null,
       emergencyContact: emergency || null,
+      photo: completing ? null : photo,
     })
     setBusy(false)
     if (!res.ok) {
-      if (res.error === 'not-migrated') onSaved(true) // name, phone and age did save; keep the note visible
+      if (res.error === 'not-migrated') onSaved(true) // name, phone, age and photo did save; keep the note visible
       return setBanner(
         res.error === 'not-migrated'
-          ? "Name, phone and age are saved. Date of birth, location and emergency contact can't be saved until the latest database update is run."
-          : "Couldn't save your profile. Check your internet and try again.",
+          ? "Name, phone, age and photo are saved. Date of birth, location and emergency contact can't be saved until the latest database update is run."
+          : res.error === 'upload'
+            ? "Couldn't upload your photo. Check your internet and try again."
+            : "Couldn't save your profile. Check your internet and try again.",
       )
     }
     onSaved()
@@ -116,20 +139,45 @@ export function ProfileDialog({
           </p>
         )}
 
+        {/* Only in Edit profile: first-time sign-up just uses the Google photo. */}
         {!completing && (
-          <div className="mt-6 flex items-center gap-4">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-line">
-              {extras.avatarUrl ? (
-                <img src={extras.avatarUrl} alt="Your profile photo" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
-              ) : (
-                <span className="font-display text-[20px] font-semibold text-muted">{initialsOf(session.name)}</span>
-              )}
+          <>
+            <div className="mt-6 flex items-center gap-4">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-line">
+                {preview || extras.avatarUrl ? (
+                  <img
+                    src={preview ?? extras.avatarUrl ?? ''}
+                    alt="Your profile photo"
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <span className="font-display text-[20px] font-semibold text-muted">{initialsOf(session.name)}</span>
+                )}
+              </div>
+              <div>
+                <Button type="button" variant="outline" onClick={() => fileInput.current?.click()}>
+                  Change photo
+                </Button>
+                <p className="mt-2 text-xs text-faint">
+                  {photo ? `${photo.name} · saves with your changes` : 'JPG, PNG or WebP · under 1 MB'}
+                </p>
+              </div>
+              <input
+                ref={fileInput}
+                type="file"
+                accept={AVATAR_TYPES.join(',')}
+                className="sr-only"
+                onChange={(e) => pick(e.target.files?.[0] ?? undefined)}
+              />
             </div>
-            <p className="text-xs text-faint">{extras.avatarUrl ? 'Your photo comes from your Google account.' : 'Your Google account has no photo.'}</p>
-          </div>
+            {photoError && (
+              <p role="alert" className="mt-2 text-[13px] font-medium text-[#dc2626]">! {photoError}</p>
+            )}
+          </>
         )}
 
-        {/* Completing: exactly name, phone, email, date of birth, location, emergency contact. */}
+        {/* Name, email, phone, date of birth, location, emergency contact. Age isn't a field: it's worked out from the date of birth. */}
         <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-4">
           <TextField
             className="col-span-2"
@@ -140,8 +188,17 @@ export function ProfileDialog({
             onChange={(e) => setName(e.target.value)}
             error={show('name')}
           />
+          {/* Full width so long addresses aren't cut off. */}
+          <TextField
+            className="col-span-2"
+            label="Email"
+            type="email"
+            value={session.email}
+            readOnly
+            disabled
+            title="Email can't be changed"
+          />
           <PhoneField label="Phone number" value={phone} onChange={setPhone} error={show('phone')} />
-          <TextField label="Email" type="email" value={session.email} readOnly disabled title="Email can't be changed" />
           <TextField
             label="Date of birth"
             type="date"
@@ -151,16 +208,6 @@ export function ProfileDialog({
             onChange={(e) => setDob(e.target.value)}
             error={show('dob')}
           />
-          {!completing && (
-            <TextField
-              label="Age"
-              placeholder="From date of birth"
-              value={dob && !errors.dob ? String(ageFrom(dob)) : ''}
-              readOnly
-              disabled
-              title="Worked out from your date of birth"
-            />
-          )}
           <TextField
             label="Location"
             placeholder="e.g. Mangaluru"
@@ -171,7 +218,6 @@ export function ProfileDialog({
             error={show('location')}
           />
           <PhoneField
-            className={completing ? 'col-span-2' : undefined}
             label="Emergency contact"
             value={emergency}
             onChange={setEmergency}

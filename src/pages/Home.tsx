@@ -29,8 +29,8 @@ function NextRunCountdown({ event }: { event: EventSummary }) {
   if (countdown.done) return null
   return (
     <p className="mt-4 flex animate-rise items-center gap-3 [animation-delay:1.7s]">
-      <span className="text-[13px] font-normal uppercase tracking-[0.2em] text-[#696969]">Next run</span>
-      <span className="text-[#696969]">·</span>
+      <span className="text-[13px] font-normal uppercase tracking-[0.2em] text-white/80">Next run</span>
+      <span className="text-white/80">·</span>
       <span className="font-display text-lg font-semibold">Starts in {countdown.label}</span>
     </p>
   )
@@ -73,12 +73,9 @@ function Hero({ upcoming }: { upcoming: Upcoming }) {
       <CrossfadePhotos photos={heroPhotos} />
       {/* Even 20% white veil over the whole photo (no centre glow), so faces stay clear. */}
       <PhotoVeil />
-      <div className="relative flex flex-col items-center text-center">
-        <img src="/brand/logo-badge.svg" width={96} height={96} alt="7AM Run Club" className="animate-rise" />
-        <p className="mt-5 animate-rise text-base font-normal [animation-delay:80ms]">
-          7AM Run Club{upcoming && ` — ${upcoming.title}`}
-        </p>
-        <h1 className="mt-2 font-script font-normal leading-[0.78] text-script">
+      {/* White text over the photos; the soft shadow keeps it readable on light walls and sky. */}
+      <div className="relative flex flex-col items-center text-center text-white [text-shadow:0_2px_16px_rgba(0,0,0,0.55),0_1px_3px_rgba(0,0,0,0.35)]">
+        <h1 className="font-script font-normal leading-[0.78]">
           <span className="sr-only">7AM Run Club</span>
           <span aria-hidden="true" className="block -rotate-[8deg] animate-write text-[clamp(6rem,12vw,9.5rem)]">
             7AM
@@ -90,9 +87,9 @@ function Hero({ upcoming }: { upcoming: Upcoming }) {
             Run Club
           </span>
         </h1>
-        <p className="mt-10 animate-rise text-xl font-normal [animation-delay:1.6s]">{tagline}</p>
+        <p className="mt-10 animate-rise text-xl font-medium [animation-delay:1.6s]">{tagline}</p>
         {upcoming && <NextRunCountdown event={upcoming} />}
-        <div className="mt-8 animate-rise [animation-delay:1.8s]">
+        <div className="mt-8 animate-rise [animation-delay:1.8s] [text-shadow:none]">
           <ButtonLink to="#upcoming" variant="pill">
             {upcoming ? 'Register for the next run' : 'Next run details'}
           </ButtonLink>
@@ -100,7 +97,7 @@ function Hero({ upcoming }: { upcoming: Upcoming }) {
       </div>
       <a
         href="#moments"
-        className="absolute bottom-8 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-[#696969] transition-colors hover:text-ink"
+        className="absolute bottom-8 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2 text-[11px] font-medium uppercase tracking-[0.2em] text-white transition-opacity [text-shadow:0_1px_8px_rgba(0,0,0,0.7)] hover:opacity-80"
       >
         Scroll to explore
         <svg className="animate-bob" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -138,7 +135,7 @@ function Moments() {
       <div className="container-site">
         <SectionHeader
           eyebrow="01 · Moments"
-          title="Morning light on the road"
+          title="Caught mid-stride"
           aside={
             <div className="flex gap-3">
               <RoundButton dir="prev" onClick={() => setActive((active - 1 + n) % n)} />

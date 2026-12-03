@@ -82,7 +82,7 @@ export default function Profile() {
         {/* 02 · Details */}
         <section className="bg-page py-16">
           <div className="container-site flex items-center gap-8">
-            {/* The runner's Google photo; it isn't changed on this site. */}
+            {/* Photo uploaded in Edit profile, else the runner's Google photo. */}
             <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-full bg-line">
               {extras?.avatarUrl ? (
                 <img src={extras.avatarUrl} alt={`${session.name}'s profile photo`} referrerPolicy="no-referrer" className="h-full w-full object-cover" />
