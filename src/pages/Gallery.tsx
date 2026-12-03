@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Footer, Nav } from '../components/SiteChrome'
-import { PageHeaderBand, Reveal, cx } from '../components/ui'
+import { PageHeaderBand, PhotoVeil, Reveal, cx } from '../components/ui'
 import { galleryCarousel, galleryPhotos, type Photo } from '../data/site'
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -51,9 +51,23 @@ function GalleryCarousel({ photos, onOpen }: { photos: Photo[]; onOpen: (i: numb
             aria-label={`Open ${p.caption}`}
             className={cx('absolute inset-0 transition-opacity duration-[800ms]', i === active ? 'opacity-100' : 'pointer-events-none opacity-0')}
           >
-            <img src={p.src} alt={p.alt} className={cx('h-full w-full object-cover', i === active && 'animate-kenburns')} />
+            {p.fit === 'contain' ? (
+              <>
+                {/* Blurred, dimmed copy fills the sides so a tall photo can show in full. */}
+                <img src={p.src} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl brightness-75" />
+                <img src={p.src} alt={p.alt} className="relative h-full w-full object-contain" />
+              </>
+            ) : (
+              <img
+                src={p.src}
+                alt={p.alt}
+                style={{ objectPosition: p.position, transformOrigin: p.position }}
+                className={cx('h-full w-full object-cover', i === active && 'animate-kenburns')}
+              />
+            )}
           </button>
         ))}
+        <PhotoVeil />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[55%] bg-[linear-gradient(to_top,rgba(43,43,43,.7),rgba(43,43,43,0))]" />
         <div className="pointer-events-none absolute bottom-8 left-8 text-page">
           <p className="text-xs uppercase tracking-[0.15em] text-page/80">
@@ -157,7 +171,7 @@ export default function Gallery() {
                 {galleryPhotos.map((p, i) => (
                   <Reveal key={p.src} delay={(i % 3) * 80}>
                     <button type="button" onClick={() => setOpen(galleryCarousel.length + i)} className="group block w-full text-left">
-                      <div className="aspect-[4/3] overflow-hidden rounded-xl bg-band">
+                      <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-band">
                         <img
                           src={p.src}
                           alt={p.alt}
@@ -165,6 +179,7 @@ export default function Gallery() {
                           style={{ objectPosition: p.position }}
                           className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
                         />
+                        <PhotoVeil />
                       </div>
                       <p className="mt-3 text-sm">{p.caption}</p>
                     </button>

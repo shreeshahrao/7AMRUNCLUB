@@ -98,6 +98,14 @@ export function Chip({ children, active }: { children: ReactNode; active?: boole
   )
 }
 
+/**
+ * Even 20% white layer laid over a photo, used on every Home and Gallery image.
+ * The parent must be `relative` (or absolutely positioned). Change the strength here.
+ */
+export function PhotoVeil() {
+  return <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-white/20" />
+}
+
 /** Fades and rises 28px into view once 15% of it is visible. */
 export function Reveal({
   children,

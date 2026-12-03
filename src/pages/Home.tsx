@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Footer, Nav } from '../components/SiteChrome'
-import { ButtonLink, Chip, Reveal, SectionHeader, cx } from '../components/ui'
+import { ButtonLink, Chip, PhotoVeil, Reveal, SectionHeader, cx } from '../components/ui'
 import {
   batchLabel,
   formatDay,
@@ -9,18 +9,20 @@ import {
   homeCarousel,
   instagramUrl,
   stayTunedCover,
-  upcomingEvent,
   previousEvents,
   tagline,
   type EventSummary,
   type Photo,
 } from '../data/site'
+import { useUpcomingEvent } from '../lib/events'
 import { useCountUp, useCountdown, useInView } from '../lib/hooks'
 
-// In development, add ?noEvent to the URL to preview Home with no run posted.
-const upcoming: EventSummary | null =
-  import.meta.env.DEV && new URLSearchParams(window.location.search).has('noEvent') ? null : upcomingEvent
+/** The admin's posted run: undefined while loading, null when nothing is posted. */
+type Upcoming = EventSummary | null | undefined
+
 const startsAt = (e: EventSummary) => new Date(`${e.date}T${e.startTime}:00`)
+const formatTime = (hhmm: string) =>
+  new Date(`2000-01-01T${hhmm}:00`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 
 function NextRunCountdown({ event }: { event: EventSummary }) {
   const countdown = useCountdown(startsAt(event))
@@ -54,6 +56,7 @@ function CrossfadePhotos({ photos, className }: { photos: Photo[]; className?: s
           key={p.src}
           src={p.src}
           alt={p.alt}
+          style={{ objectPosition: p.position, transformOrigin: p.position }}
           className={cx(
             'absolute inset-0 h-full w-full object-cover transition-opacity duration-[1200ms]',
             i === active ? 'animate-kenburns opacity-100' : 'opacity-0',
@@ -64,16 +67,12 @@ function CrossfadePhotos({ photos, className }: { photos: Photo[]; className?: s
   )
 }
 
-function Hero() {
+function Hero({ upcoming }: { upcoming: Upcoming }) {
   return (
     <section className="relative flex min-h-[max(100svh,760px)] items-center justify-center overflow-hidden bg-band py-32">
       <CrossfadePhotos photos={heroPhotos} />
-      {/* Soft white veil keeps ink text readable on any photo. */}
-      <div
-        aria-hidden="true"
-        className="absolute inset-0"
-        style={{ background: 'radial-gradient(ellipse 46% 52% at 50% 52%, rgba(255,255,255,.72), rgba(255,255,255,0) 100%)' }}
-      />
+      {/* Even 20% white veil over the whole photo (no centre glow), so faces stay clear. */}
+      <PhotoVeil />
       <div className="relative flex flex-col items-center text-center">
         <img src="/brand/logo-badge.svg" width={96} height={96} alt="7AM Run Club" className="animate-rise" />
         <p className="mt-5 animate-rise text-base font-normal [animation-delay:80ms]">
@@ -157,18 +156,30 @@ function Moments() {
             onMouseLeave={() => setPaused(false)}
           >
             <div className="relative aspect-video overflow-hidden rounded-xl bg-band">
-              {homeCarousel.map((p, i) => (
-                <img
-                  key={p.src}
-                  src={p.src}
-                  alt={p.alt}
-                  style={{ objectPosition: p.position }}
-                  className={cx(
-                    'absolute inset-0 h-full w-full object-cover transition-opacity duration-700',
-                    i === active ? 'animate-kenburns opacity-100' : 'opacity-0',
-                  )}
-                />
-              ))}
+              {homeCarousel.map((p, i) =>
+                p.fit === 'contain' ? (
+                  // Tall photo: show it whole over a blurred, dimmed copy that fills the sides.
+                  <div
+                    key={p.src}
+                    className={cx('absolute inset-0 transition-opacity duration-700', i === active ? 'opacity-100' : 'opacity-0')}
+                  >
+                    <img src={p.src} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl brightness-75" />
+                    <img src={p.src} alt={p.alt} className="relative h-full w-full object-contain" />
+                  </div>
+                ) : (
+                  <img
+                    key={p.src}
+                    src={p.src}
+                    alt={p.alt}
+                    style={{ objectPosition: p.position }}
+                    className={cx(
+                      'absolute inset-0 h-full w-full object-cover transition-opacity duration-700',
+                      i === active ? 'animate-kenburns opacity-100' : 'opacity-0',
+                    )}
+                  />
+                ),
+              )}
+              <PhotoVeil />
             </div>
             <figcaption className="mt-4 flex items-center justify-between text-sm">
               <span>{homeCarousel[active].caption}</span>
@@ -191,8 +202,9 @@ function Moments() {
             aria-label={`Next: ${homeCarousel[next].caption}`}
             className="col-span-4 mt-6 text-left opacity-60 transition-opacity hover:opacity-90"
           >
-            <div className="aspect-[4/3] overflow-hidden rounded-xl bg-band">
+            <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-band">
               <img src={homeCarousel[next].src} alt="" className="h-full w-full object-cover" />
+              <PhotoVeil />
             </div>
             <p className="mt-4 text-sm text-faint">{homeCarousel[next].caption}</p>
           </button>
@@ -208,12 +220,13 @@ function PreviousEventCard({ event, index }: { event: EventSummary; index: numbe
   return (
     <Reveal as="article" delay={index * 80} className="group">
       <div ref={ref} className="relative">
-        <div className="aspect-[4/3] overflow-hidden rounded-xl bg-band">
+        <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-band">
           <img
             src={event.cover}
             alt={event.title}
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
+          <PhotoVeil />
         </div>
         <span className="pointer-events-none absolute -bottom-9 right-4 font-display text-[120px] font-semibold leading-none text-numeral">
           {batchLabel(event.batch)}
@@ -262,8 +275,9 @@ function StayTunedCard() {
       <div className="container-site">
         <SectionHeader eyebrow="03 · Upcoming Event" title="Next Run" />
         <Reveal className="grid grid-cols-12 overflow-hidden rounded-2xl border border-line bg-page shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
-          <div className="col-span-5 bg-band">
+          <div className="relative col-span-5 bg-band">
             <img src={stayTunedCover} alt="The 7AM Run Club crew" className="h-full min-h-[440px] w-full object-cover" />
+            <PhotoVeil />
           </div>
           <div className="col-span-7 flex flex-col p-10">
             <p className="font-display text-[28px] font-semibold leading-tight">Stay Tuned for Next Run Details</p>
@@ -287,7 +301,18 @@ function StayTunedCard() {
   )
 }
 
-function UpcomingEvent() {
+function UpcomingEvent({ upcoming }: { upcoming: Upcoming }) {
+  // While loading, hold the card's space empty so neither version flashes in first.
+  if (upcoming === undefined) {
+    return (
+      <section id="upcoming" aria-busy="true" className="bg-page py-28">
+        <div className="container-site">
+          <SectionHeader eyebrow="03 · Upcoming Event" title="Next Run" />
+          <div className="min-h-[440px] animate-pulse rounded-2xl border border-line bg-band" />
+        </div>
+      </section>
+    )
+  }
   if (!upcoming) return <StayTunedCard />
   const e = upcoming
   const spotsLeft = e.maxRunners ? e.maxRunners - e.registered : null
@@ -296,13 +321,14 @@ function UpcomingEvent() {
       <div className="container-site">
         <SectionHeader eyebrow="03 · Upcoming Event" title={`${e.title} — Batch ${batchLabel(e.batch)}`} />
         <Reveal className="grid grid-cols-12 overflow-hidden rounded-2xl border border-line bg-page shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
-          <div className="col-span-5 bg-band">
+          <div className="relative col-span-5 bg-band">
             <img src={e.cover} alt={`${e.title} route`} className="h-full min-h-[440px] w-full object-cover" />
+            <PhotoVeil />
           </div>
           <div className="col-span-7 flex flex-col p-10">
             <p className="font-display text-[28px] font-semibold leading-tight">{formatDay(e.date)}</p>
             <p className="mt-2 text-[15px] text-muted">
-              {e.startTime === '07:00' ? '7:00 AM' : e.startTime} · Meet at {e.meetingPoint}
+              {formatTime(e.startTime)} · Meet at {e.meetingPoint}
             </p>
             <div className="mt-4 flex items-center gap-2">
               {e.distances.map((d) => (
@@ -343,14 +369,15 @@ function UpcomingEvent() {
 }
 
 export default function Home() {
+  const upcoming = useUpcomingEvent()
   return (
     <>
       <Nav overHero />
       <main>
-        <Hero />
+        <Hero upcoming={upcoming} />
         <Moments />
         <PreviousEvents />
-        <UpcomingEvent />
+        <UpcomingEvent upcoming={upcoming} />
       </main>
       <Footer />
     </>

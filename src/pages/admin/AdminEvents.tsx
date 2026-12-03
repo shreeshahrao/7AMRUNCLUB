@@ -10,17 +10,29 @@ import {
   formatLongDate,
   formatPhone,
   nextEvent,
+  payment,
   previousEvents,
   type AdminRegistration,
   type Status,
 } from '../../data/site'
+import { supabase } from '../../lib/supabase'
 import { StatusChip } from '../Profile'
 
 const Card = ({ children, className }: { children: ReactNode; className?: string }) => (
   <div className={cx('rounded-2xl bg-page p-10', className)}>{children}</div>
 )
 
-function ImagePicker({ label, value, onChange, square }: { label: string; value: string | null; onChange: (url: string) => void; square?: boolean }) {
+function ImagePicker({
+  label,
+  value,
+  onChange,
+  square,
+}: {
+  label: string
+  value: string | null
+  onChange: (url: string, file: File) => void
+  square?: boolean
+}) {
   return (
     <label className="block cursor-pointer">
       <span className="mb-2 block text-sm font-normal">{label}</span>
@@ -38,45 +50,113 @@ function ImagePicker({ label, value, onChange, square }: { label: string; value:
         className="sr-only"
         onChange={(e) => {
           const f = e.target.files?.[0]
-          if (f) onChange(URL.createObjectURL(f))
+          if (f) onChange(URL.createObjectURL(f), f)
         }}
       />
     </label>
   )
 }
 
+/** Uploads an event image to the public-media bucket and returns its storage path. */
+async function uploadEventImage(file: File, kind: 'cover' | 'qr') {
+  const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg'
+  const path = `events/${kind}-${crypto.randomUUID()}.${ext}`
+  const { error } = await supabase.storage.from('public-media').upload(path, file, { contentType: file.type })
+  if (error) throw error
+  return path
+}
+
 function EventTab() {
+  // Starts empty: nothing appears on the site until the admin publishes a run here.
   const [f, setF] = useState({
-    title: nextEvent.title,
-    date: nextEvent.date,
-    time: nextEvent.startTime,
-    place: nextEvent.meetingPoint,
+    title: '',
+    date: '',
+    time: '07:00',
+    place: '',
     map: '',
     five: true,
     three: true,
-    fee: String(nextEvent.feeInr),
-    details: 'Flat harbour loop with a paced group. Warm-up at 6:45 AM, hydration at the turn, coffee after.',
-    upi: '7amrunclub@upi',
-    max: String(nextEvent.maxRunners ?? ''),
+    fee: '',
+    details: '',
+    upi: payment.upiId,
+    max: '',
     open: true,
   })
-  const [cover, setCover] = useState<string | null>(nextEvent.cover)
+  const [cover, setCover] = useState<{ url: string; file: File } | null>(null)
   // Up to three highlights for the Home card; rows left blank are not shown.
-  const [highlights, setHighlights] = useState(() =>
-    [0, 1, 2].map((i) => nextEvent.highlights?.[i] ?? { title: '', detail: '' }),
-  )
+  const [highlights, setHighlights] = useState(() => [0, 1, 2].map(() => ({ title: '', detail: '' })))
   const setHighlight = (i: number, key: 'title' | 'detail', value: string) =>
     setHighlights((h) => h.map((row, j) => (j === i ? { ...row, [key]: value } : row)))
-  const [qr, setQr] = useState<string | null>(null)
+  const [qr, setQr] = useState<{ url: string; file: File } | null>(null)
+  // Set after the first save, so saving again updates the same run instead of adding another.
+  const [eventId, setEventId] = useState<string | null>(null)
+  const [paths, setPaths] = useState<{ cover?: string; qr?: string }>({})
+  const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState('')
+  const [error, setError] = useState('')
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
-  const errs = !f.title || !f.date || !f.place || !f.fee || (!f.five && !f.three) || !cover
+  const feeOk = /^\d{1,6}$/.test(f.fee)
+  const maxOk = !f.max || /^[1-9]\d{0,4}$/.test(f.max)
+  // A draft still needs what the database requires; publishing also needs a distance and a cover.
+  const draftErrs = !f.title.trim() || !f.date || !f.place.trim() || !feeOk || !maxOk
+  const publishErrs = draftErrs || (!f.five && !f.three) || !cover
 
-  function publish(e: FormEvent, mode: 'publish' | 'draft') {
+  async function publish(e: FormEvent, mode: 'publish' | 'draft') {
     e.preventDefault()
-    if (mode === 'publish' && errs) return setSaved('error')
-    // supabase: upsert into events (batch_no is assigned automatically)
-    setSaved(mode === 'publish' ? 'Event published' : 'Draft saved')
+    setSaved('')
+    if (mode === 'publish' ? publishErrs : draftErrs) {
+      return setError(
+        mode === 'publish'
+          ? 'Fill in title, date, meeting point, fee, at least one distance and a cover image.'
+          : 'A draft needs at least a title, date, meeting point and fee.',
+      )
+    }
+    setError('')
+    setBusy(true)
+    try {
+      // Upload only images that changed since the last save.
+      const coverPath = cover && !paths.cover ? await uploadEventImage(cover.file, 'cover') : paths.cover
+      const qrPath = qr && !paths.qr ? await uploadEventImage(qr.file, 'qr') : paths.qr
+      setPaths({ cover: coverPath, qr: qrPath })
+      const row = {
+        title: f.title.trim(),
+        details: f.details.trim(),
+        event_date: f.date,
+        start_time: f.time || '07:00',
+        meeting_point: f.place.trim(),
+        map_url: f.map.trim() || null,
+        distances: [...(f.five ? [5] : []), ...(f.three ? [3] : [])],
+        fee_inr: Number(f.fee),
+        upi_id: f.upi.trim() || null,
+        cover_path: coverPath ?? null,
+        qr_path: qrPath ?? null,
+        max_runners: f.max ? Number(f.max) : null,
+        registration_open: f.open,
+        status: mode === 'publish' ? 'published' : 'draft',
+        highlights: highlights
+          .map((h) => ({ title: h.title.trim(), detail: h.detail.trim() }))
+          .filter((h) => h.title),
+      }
+      const query = eventId
+        ? supabase.from('events').update(row).eq('id', eventId).select('id').single()
+        : supabase.from('events').insert(row).select('id').single()
+      const { data, error: dbError } = await query
+      if (dbError) throw dbError
+      setEventId(data.id)
+      setSaved(mode === 'publish' ? 'Event published — it now shows on Home' : 'Draft saved (not shown on Home)')
+    } catch (err) {
+      console.error(err)
+      const msg = (err as { message?: string }).message ?? ''
+      setError(
+        /highlights/.test(msg)
+          ? "The database isn't ready for highlights yet. Run the event_highlights migration in Supabase, then try again."
+          : /row-level security|permission/i.test(msg)
+            ? 'Only admins can save events. Sign in with an admin account.'
+            : "Couldn't save the event. Check your internet and try again.",
+      )
+    } finally {
+      setBusy(false)
+    }
   }
 
   const events = [{ ...nextEvent, state: 'Upcoming' }, ...previousEvents.map((e) => ({ ...e, state: 'Past' }))]
@@ -85,7 +165,7 @@ function EventTab() {
       <Card>
         <div className="mb-8 flex items-end justify-between">
           <div>
-            <p className="eyebrow">Batch {batchLabel(nextEvent.batch)} · automatic</p>
+            <p className="eyebrow">Batch number · automatic</p>
             <h2 className="mt-3 text-[48px] font-light leading-none tracking-[-0.025em]">Next event</h2>
           </div>
           <label className="flex cursor-pointer items-center gap-3 text-sm">
@@ -153,9 +233,24 @@ function EventTab() {
             </div>
           </div>
           <div className="col-span-5 space-y-5">
-            <ImagePicker label="Cover image" value={cover} onChange={setCover} />
+            <ImagePicker
+              label="Cover image"
+              value={cover?.url ?? null}
+              onChange={(url, file) => {
+                setCover({ url, file })
+                setPaths((p) => ({ ...p, cover: undefined }))
+              }}
+            />
             <div className="flex gap-5">
-              <ImagePicker label="Payment QR code" value={qr} onChange={setQr} square />
+              <ImagePicker
+                label="Payment QR code"
+                value={qr?.url ?? null}
+                onChange={(url, file) => {
+                  setQr({ url, file })
+                  setPaths((p) => ({ ...p, qr: undefined }))
+                }}
+                square
+              />
               <div className="flex-1 space-y-5">
                 <TextField label="UPI ID (optional)" value={f.upi} onChange={set('upi')} />
                 <TextField label="Max runners (optional)" inputMode="numeric" value={f.max} onChange={set('max')} />
@@ -163,17 +258,17 @@ function EventTab() {
             </div>
           </div>
           <div className="col-span-12 flex items-center gap-3 border-t border-line pt-6">
-            <Button type="submit" arrow>
-              Publish event
+            <Button type="submit" arrow={!busy} disabled={busy}>
+              {busy ? 'Saving…' : 'Publish event'}
             </Button>
-            <Button type="button" variant="outline" onClick={(e) => publish(e, 'draft')}>
+            <Button type="button" variant="outline" disabled={busy} onClick={(e) => publish(e, 'draft')}>
               Save draft
             </Button>
-            {saved && saved !== 'error' && <p className="ml-3 animate-rise text-sm">✓ {saved}</p>}
+            {saved && <p className="ml-3 animate-rise text-sm">✓ {saved}</p>}
           </div>
-          {saved === 'error' && (
+          {error && (
             <div className="col-span-12">
-              <FormBanner>Fill in title, date, meeting point, fee, at least one distance and a cover image.</FormBanner>
+              <FormBanner>{error}</FormBanner>
             </div>
           )}
         </form>
@@ -207,7 +302,11 @@ function ProofViewer({ reg, onClose, onSet }: { reg: AdminRegistration; onClose:
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/80 p-8" onClick={onClose}>
       <div className="flex max-h-full w-full max-w-4xl gap-8 rounded-2xl bg-page p-8" onClick={(e) => e.stopPropagation()}>
-        <img src={reg.proof} alt={`Payment screenshot from ${reg.name}`} className="max-h-[70vh] w-1/2 rounded-lg bg-band object-contain" />
+        {reg.proof ? (
+          <img src={reg.proof} alt={`Payment screenshot from ${reg.name}`} className="max-h-[70vh] w-1/2 rounded-lg bg-band object-contain" />
+        ) : (
+          <div className="flex min-h-[320px] w-1/2 items-center justify-center rounded-lg bg-band text-sm text-faint">No screenshot</div>
+        )}
         <div className="flex flex-1 flex-col">
           <p className="eyebrow">Payment proof</p>
           <h3 className="mt-3 text-[30px] font-light">{reg.name}</h3>
@@ -260,7 +359,7 @@ function RegistrationsTab() {
 
   function exportCsv() {
     const head = ['Name', 'Age', 'Phone', 'Emergency', 'Distance (km)', 'Registered', 'Status', 'Payment screenshot']
-    const lines = shown.map((r) => [r.name, r.age, `+91${r.phone}`, `+91${r.emergency}`, r.km, formatDateTime(r.at), r.status, location.origin + r.proof])
+    const lines = shown.map((r) => [r.name, r.age, `+91${r.phone}`, `+91${r.emergency}`, r.km, formatDateTime(r.at), r.status, r.proof ? location.origin + r.proof : ''])
     const csv = [head, ...lines].map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
@@ -364,7 +463,11 @@ function RegistrationsTab() {
               <td className="py-3 font-display font-semibold">{r.km}</td>
               <td className="py-3">
                 <button type="button" onClick={() => setViewing(r)} aria-label={`View payment from ${r.name}`}>
-                  <img src={r.proof} alt="" className="h-10 w-14 rounded object-cover transition-transform hover:scale-110" />
+                  {r.proof ? (
+                    <img src={r.proof} alt="" className="h-10 w-14 rounded object-cover transition-transform hover:scale-110" />
+                  ) : (
+                    <span className="flex h-10 w-14 items-center justify-center rounded bg-band text-[10px] text-faint">None</span>
+                  )}
                 </button>
               </td>
               <td className="py-3 text-muted">{formatDateTime(r.at)}</td>
