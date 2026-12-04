@@ -649,6 +649,15 @@ function EventTab() {
             <Button type="button" variant="outline" disabled={busy} onClick={(e) => publish(e, 'draft')}>
               Save draft
             </Button>
+            {/* New run: wipe what's been typed. Existing run: put back what's saved (never blank a live run). */}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => edit(editing ?? null)}
+              className="ml-auto text-sm text-muted underline underline-offset-4 hover:text-ink disabled:opacity-40"
+            >
+              {editing ? 'Discard changes' : 'Clear form'}
+            </button>
           </div>
           {error && (
             <div className="col-span-12">
