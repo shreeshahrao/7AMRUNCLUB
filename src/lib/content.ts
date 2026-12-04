@@ -11,6 +11,7 @@ import {
   type Photo,
 } from '../data/site'
 import { supabase } from './supabase'
+import { newId } from './uuid'
 
 // ---------------------------------------------------------------------------
 // Site photos and previous events, edited in Admin → Media (site_photos and
@@ -209,7 +210,7 @@ export async function uploadSiteImage(file: File, folder: string): Promise<{ src
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
   const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.85))
   if (!blob) throw new Error('could not read image')
-  const path = `site/${folder}/${crypto.randomUUID()}.jpg`
+  const path = `site/${folder}/${newId()}.jpg`
   const { error } = await supabase.storage.from('public-media').upload(path, blob, { contentType: 'image/jpeg' })
   if (error) throw error
   return { src: supabase.storage.from('public-media').getPublicUrl(path).data.publicUrl, path }

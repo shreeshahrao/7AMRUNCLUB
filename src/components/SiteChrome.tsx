@@ -147,6 +147,7 @@ const adminTabs = [
   { to: '/admin?tab=registrations', label: 'Registrations', match: (p: string, t: string | null) => p === '/admin' && t === 'registrations' },
   { to: '/admin/runners', label: 'Runners', match: (p: string) => p === '/admin/runners' },
   { to: '/admin/media', label: 'Media', match: (p: string) => p === '/admin/media' },
+  { to: '/admin/analytics', label: 'Analytics', match: (p: string) => p === '/admin/analytics' },
 ]
 
 /** Same 80px white bar as the public nav, with an ADMIN chip and the admin tabs. */

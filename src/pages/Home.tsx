@@ -60,15 +60,13 @@ function CrossfadePhotos({ photos, className }: { photos: Photo[]; className?: s
           className={cx('absolute inset-0 transition-opacity duration-[1200ms]', i === active ? 'opacity-100' : 'opacity-0')}
           style={{ '--pos': p.position ?? 'center' } as CSSProperties}
         >
-          {/* Phones are tall and these photos are wide: show the whole photo over a
-              blurred copy of itself instead of cropping to the middle person. */}
-          <img src={p.src} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl brightness-90 md:hidden" />
+          {/* The photo fills the whole hero on every screen (no blurred fill around it on phones),
+              anchored on the focus set in Admin → Media. */}
           <img
             src={p.src}
             alt={p.alt}
             className={cx(
-              // Phones: whole photo near the top, so the title can sit below it.
-              'absolute inset-0 h-full w-full object-contain object-[center_14%] md:object-cover md:[object-position:var(--pos)] md:[transform-origin:var(--pos)]',
+              'absolute inset-0 h-full w-full object-cover [object-position:var(--pos)] [transform-origin:var(--pos)]',
               i === active && 'animate-kenburns',
             )}
           />
@@ -86,6 +84,8 @@ function Hero({ upcoming }: { upcoming: Upcoming }) {
       <CrossfadePhotos photos={heroPhotos} />
       {/* Even 20% white veil over the whole photo (no centre glow), so faces stay clear. */}
       <PhotoVeil />
+      {/* Phones: the title sits low on the photo, so darken just the bottom for the white text. */}
+      <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[60%] bg-gradient-to-t from-black/60 via-black/25 to-transparent md:hidden" />
       {/* White text over the photos; the soft shadow keeps it readable on light walls and sky. */}
       <div className="relative flex flex-col items-center px-6 text-center text-white [text-shadow:0_2px_16px_rgba(0,0,0,0.55),0_1px_3px_rgba(0,0,0,0.35)]">
         <h1 className="font-script font-normal leading-[0.78]">

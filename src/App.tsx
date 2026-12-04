@@ -7,8 +7,10 @@ import Profile from './pages/Profile'
 import Registration from './pages/Registration'
 import AdminEvents from './pages/admin/AdminEvents'
 import AdminMedia from './pages/admin/AdminMedia'
+import AdminAnalytics from './pages/admin/AdminAnalytics'
 import AdminRunners from './pages/admin/AdminRunners'
 import Login from './pages/auth/Login'
+import { trackPageView } from './lib/analytics'
 import { useAuthReady, useSession } from './lib/session'
 
 function ScrollToTop() {
@@ -26,6 +28,17 @@ function ScrollToTop() {
     }, 50)
     return () => window.clearTimeout(id)
   }, [pathname, hash])
+  return null
+}
+
+/** One page view per page opened, for Admin → Analytics. Waits for sign-in so admins aren't counted. */
+function PageViewTracker() {
+  const { pathname } = useLocation()
+  const ready = useAuthReady()
+  const isAdmin = useSession()?.role === 'admin'
+  useEffect(() => {
+    if (ready) trackPageView(pathname, isAdmin)
+  }, [pathname, ready, isAdmin])
   return null
 }
 
@@ -57,6 +70,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <ScrollToTop />
+      <PageViewTracker />
       <CompleteProfileGate />
       <Routes>
         <Route path="/" element={<Home />} />
@@ -68,6 +82,7 @@ export default function App() {
         <Route path="/admin" element={<RequireAdmin><AdminEvents /></RequireAdmin>} />
         <Route path="/admin/runners" element={<RequireAdmin><AdminRunners /></RequireAdmin>} />
         <Route path="/admin/media" element={<RequireAdmin><AdminMedia /></RequireAdmin>} />
+        <Route path="/admin/analytics" element={<RequireAdmin><AdminAnalytics /></RequireAdmin>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

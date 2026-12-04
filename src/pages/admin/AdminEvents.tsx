@@ -23,6 +23,7 @@ import {
   type RunnerOption,
 } from '../../lib/registrations'
 import { supabase } from '../../lib/supabase'
+import { newId } from '../../lib/uuid'
 import { StatusChip } from '../Profile'
 
 const Card = ({ children, className }: { children: ReactNode; className?: string }) => (
@@ -137,7 +138,7 @@ function ImagePicker({
 /** Uploads an event image to the public-media bucket and returns its storage path. */
 async function uploadEventImage(file: File, kind: 'cover' | 'qr') {
   const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg'
-  const path = `events/${kind}-${crypto.randomUUID()}.${ext}`
+  const path = `events/${kind}-${newId()}.${ext}`
   const { error } = await supabase.storage.from('public-media').upload(path, file, { contentType: file.type })
   if (error) throw error
   return path
