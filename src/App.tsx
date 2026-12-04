@@ -40,7 +40,7 @@ function RequireRunner({ children }: { children: ReactNode }) {
   return children
 }
 
-/** Admin pages. The real protection is firestore.rules / storage.rules; this only routes. */
+/** Admin pages. The real protection is Supabase Row Level Security (supabase/migrations); this only routes. */
 function RequireAdmin({ children }: { children: ReactNode }) {
   const session = useSession()
   const ready = useAuthReady()
@@ -52,7 +52,7 @@ function RequireAdmin({ children }: { children: ReactNode }) {
   return children
 }
 
-// The 10 screens = 10 pages.
+// Home, Register, Gallery, Profile, Login (Google, for everyone) and the admin pages.
 export default function App() {
   return (
     <BrowserRouter>
