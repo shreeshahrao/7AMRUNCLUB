@@ -40,7 +40,7 @@ function PhotoPanel({
       <div className="absolute inset-0 bg-[linear-gradient(to_top,rgba(43,43,43,.75)_0%,rgba(43,43,43,0)_60%)]" />
       {tag && <div className="absolute right-6 top-6 md:right-12 md:top-10">{tag}</div>}
       <div className="absolute bottom-6 left-6 text-page md:bottom-12 md:left-16">
-        <p aria-hidden="true" className="origin-left -rotate-[8deg] animate-write font-script text-[clamp(48px,6.5vw,96px)] leading-none">
+        <p aria-hidden="true" className="origin-left -rotate-[8deg] animate-write font-script text-[60px] leading-none md:text-[64px] lg:text-[88px] xl:text-[112px] 2xl:text-[120px]">
           {wordmark}
         </p>
         <p className="mt-4 text-[15px] text-page/80 md:mt-8 md:text-[17px]">{subline}</p>

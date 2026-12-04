@@ -90,12 +90,12 @@ function Hero({ upcoming }: { upcoming: Upcoming }) {
       <div className="relative flex flex-col items-center px-6 text-center text-white [text-shadow:0_2px_16px_rgba(0,0,0,0.55),0_1px_3px_rgba(0,0,0,0.35)]">
         <h1 className="font-script font-normal leading-[0.78]">
           <span className="sr-only">7AM Run Club</span>
-          <span aria-hidden="true" className="block -rotate-[8deg] animate-write text-[4.25rem] md:text-[clamp(6rem,12vw,9.5rem)]">
+          <span aria-hidden="true" className="block -rotate-[8deg] animate-write text-[4.25rem] md:text-[6rem] lg:text-[8rem] xl:text-[9.5rem]">
             7AM
           </span>
           <span
             aria-hidden="true"
-            className="block -translate-y-2 translate-x-[12%] -rotate-[8deg] animate-write text-[3.75rem] [animation-delay:1.1s] md:text-[clamp(5rem,10vw,8rem)]"
+            className="block -translate-y-2 translate-x-[12%] -rotate-[8deg] animate-write text-[3.75rem] [animation-delay:1.1s] md:text-[5rem] lg:text-[6.5rem] xl:text-[8rem]"
           >
             Run Club
           </span>
