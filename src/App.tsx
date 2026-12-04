@@ -63,12 +63,8 @@ export default function App() {
         <Route path="/register" element={<RequireRunner><Registration /></RequireRunner>} />
         <Route path="/gallery" element={<Gallery />} />
         <Route path="/profile" element={<RequireRunner><Profile /></RequireRunner>} />
+        {/* The only sign-in screen (Google), for runners and admins alike. */}
         <Route path="/login" element={<Login />} />
-        {/* Hidden: runners use Google only. The pages are kept in src/pages/auth. */}
-        <Route path="/forgot-password" element={<Navigate to="/login" replace />} />
-        <Route path="/signup" element={<Navigate to="/login" replace />} />
-        {/* Admins use the same Google sign-in as runners; the old admin page is kept, unrouted. */}
-        <Route path="/admin/login" element={<Navigate to="/login?next=%2Fadmin" replace />} />
         <Route path="/admin" element={<RequireAdmin><AdminEvents /></RequireAdmin>} />
         <Route path="/admin/runners" element={<RequireAdmin><AdminRunners /></RequireAdmin>} />
         <Route path="/admin/media" element={<RequireAdmin><AdminMedia /></RequireAdmin>} />

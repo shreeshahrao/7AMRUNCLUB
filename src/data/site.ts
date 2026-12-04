@@ -161,17 +161,6 @@ export const loginPhotos: Photo[] = [
   { src: img('auth-track-stretch.jpg'), caption: 'Stadium stretch', alt: '', position: 'center 60%' },
 ]
 
-// Sign Up shows these reversed, so the last one here is first on screen.
-export const signupPhotos: Photo[] = [
-  { src: img('auth-track-stretch.jpg'), caption: 'Stadium stretch', alt: '', position: 'center 60%' },
-  { src: img('auth-promenade-stretch.jpg'), caption: 'Morning stretch', alt: '', position: 'center 80%' },
-  { src: img('auth-seawalk-jump.jpg'), caption: 'Seawalk Run', alt: '', position: 'center 55%' },
-]
-
-export const clubStats = { runners: 320, runs: 24, km: 4180 }
-
-export const batchLabel = (n: number) => String(n).padStart(2, '0')
-
 export const formatDay = (iso: string) =>
   new Date(`${iso}T00:00:00`)
     .toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' })

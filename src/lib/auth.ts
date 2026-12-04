@@ -1,5 +1,4 @@
 import { AuthError as SupabaseAuthError } from '@supabase/supabase-js'
-import { endRecovery, loadProfile } from './session'
 import { supabase } from './supabase'
 
 export type AuthError = 'invalid' | 'not-admin' | 'exists' | 'locked' | 'network' | 'expired' | 'unknown'
@@ -17,58 +16,7 @@ function toError(e: unknown): AuthError {
   return 'unknown'
 }
 
-const clean = (email: string) => email.trim().toLowerCase()
-
-export async function signIn(email: string, password: string): Promise<Result> {
-  const { error } = await supabase.auth.signInWithPassword({ email: clean(email), password })
-  return error ? { ok: false, error: toError(error) } : { ok: true }
-}
-
-/** Signs in, then only keeps the session if profiles.role is "admin". */
-export async function signInAdmin(email: string, password: string): Promise<Result> {
-  const { data, error } = await supabase.auth.signInWithPassword({ email: clean(email), password })
-  if (error) return { ok: false, error: toError(error) }
-  const profile = await loadProfile(data.user)
-  if (profile.role !== 'admin') {
-    await supabase.auth.signOut()
-    return { ok: false, error: 'not-admin' }
-  }
-  return { ok: true }
-}
-
-/**
- * Creates the account. The profiles row (role "runner") is created by the
- * on_auth_user_created trigger from this metadata, so it can't be skipped or forged.
- */
-export async function signUp(input: { name: string; age: number; phone: string; email: string; password: string }): Promise<Result> {
-  const { data, error } = await supabase.auth.signUp({
-    email: clean(input.email),
-    password: input.password,
-    options: { data: { full_name: input.name.trim(), age: input.age, phone: input.phone } },
-  })
-  if (error) return { ok: false, error: toError(error) }
-  // With email confirmation off, Supabase returns a session straight away.
-  // An existing email comes back as a user with no identities.
-  if (data.user && data.user.identities?.length === 0) return { ok: false, error: 'exists' }
-  return { ok: true }
-}
-
-/** Always reports success unless offline, so the page never reveals whether an email has an account. */
-export async function sendResetLink(email: string) {
-  const { error } = await supabase.auth.resetPasswordForEmail(clean(email), {
-    redirectTo: `${window.location.origin}/forgot-password?step=reset`,
-  })
-  if (error && toError(error) === 'network') return { ok: false as const, error: 'network' as const }
-  return { ok: true as const }
-}
-
-/** Called on the reset link: the recovery session from the email signs the user in temporarily. */
-export async function updatePassword(password: string): Promise<Result> {
-  const { error } = await supabase.auth.updateUser({ password })
-  if (error) return { ok: false, error: toError(error) }
-  endRecovery()
-  return { ok: true }
-}
+// Sign-in is Google only (signInWithGoogle below); there is no email/password, sign-up or reset flow.
 
 export function signOut() {
   return supabase.auth.signOut()
