@@ -24,7 +24,7 @@ function PhotoPanel({
   // Photos come from Admin → Media and can change in number; stay inside the list.
   const active = photos.length ? rawActive % photos.length : 0
   return (
-    <div className="relative h-full min-h-[42svh] overflow-hidden bg-ink md:min-h-0">
+    <div className="relative h-full min-h-photo-banner overflow-hidden bg-ink md:min-h-0">
       {photos.map((p, i) => (
         <img
           key={p.src + i}
@@ -94,7 +94,7 @@ export function AuthLayout({
         // min-height (not height) so a long form grows the split area instead of overlapping the footer.
         // Phones: photo as a banner on top, form below. Wider screens: side by side.
         className={cx(
-          'grid grid-cols-1 md:min-h-[max(100svh,720px)]',
+          'grid grid-cols-1 md:min-h-screen-720',
           mirrored ? 'md:grid-cols-[45fr_55fr]' : 'md:grid-cols-[55fr_45fr]',
         )}
       >

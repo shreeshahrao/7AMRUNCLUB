@@ -82,7 +82,7 @@ function Hero({ upcoming }: { upcoming: Upcoming }) {
   const heroPhotos = useSitePhotos('hero') // edited in Admin → Media
   return (
     // Phones: text at the bottom, under the photo. Wider screens: centred over it.
-    <section className="relative flex min-h-[max(100svh,640px)] items-end justify-center overflow-hidden bg-band pb-24 pt-32 md:min-h-[max(100svh,760px)] md:items-center md:py-32">
+    <section className="relative flex min-h-screen-640 items-end justify-center overflow-hidden bg-band pb-24 pt-32 md:min-h-screen-760 md:items-center md:py-32">
       <CrossfadePhotos photos={heroPhotos} />
       {/* Even 20% white veil over the whole photo (no centre glow), so faces stay clear. */}
       <PhotoVeil />
