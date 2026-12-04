@@ -145,13 +145,13 @@ export function SectionHeader({
   aside?: ReactNode
 }) {
   return (
-    <Reveal className="mb-12 flex items-end justify-between gap-8">
+    <Reveal className="mb-8 flex flex-col items-start gap-5 md:mb-12 md:flex-row md:items-end md:justify-between md:gap-8">
       <div>
         <p className="eyebrow">{eyebrow}</p>
         <h2
           className={cx(
-            'mt-4 font-light tracking-[-0.025em] text-ink',
-            size === 'lg' ? 'text-[56px] leading-[1.05]' : 'text-[48px] leading-[1.05]',
+            'mt-4 font-light leading-[1.05] tracking-[-0.025em] text-ink',
+            size === 'lg' ? 'text-[38px] md:text-[56px]' : 'text-[34px] md:text-[48px]',
           )}
         >
           {title}
@@ -176,18 +176,18 @@ export function PageHeaderBand({
   aside?: ReactNode
 }) {
   return (
-    <section className="relative overflow-hidden bg-band pb-16 pt-[152px]">
-      <div className="container-site relative flex items-end justify-between gap-8">
+    <section className="relative overflow-hidden bg-band pb-10 pt-28 md:pb-16 md:pt-[152px]">
+      <div className="container-site relative flex flex-col items-start gap-6 md:flex-row md:items-end md:justify-between md:gap-8">
         <div className="animate-rise">
           <p className="eyebrow">{eyebrow}</p>
-          <h1 className="mt-4 text-[60px] font-light leading-none tracking-[-0.025em]">{title}</h1>
-          {description && <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-muted">{description}</p>}
+          <h1 className="mt-4 text-[40px] font-light leading-none tracking-[-0.025em] md:text-[60px]">{title}</h1>
+          {description && <p className="mt-5 max-w-xl text-[16px] leading-relaxed text-muted md:mt-6 md:text-[17px]">{description}</p>}
         </div>
         {aside}
       </div>
       <p
         aria-hidden="true"
-        className="pointer-events-none absolute right-[6%] top-[96px] -rotate-[8deg] font-script text-[120px] leading-none text-ink/[0.07]"
+        className="pointer-events-none absolute right-[6%] top-[72px] -rotate-[8deg] font-script text-[64px] leading-none text-ink/[0.07] md:top-[96px] md:text-[120px]"
       >
         7AM Run Club
       </p>

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
+import { InviteBanner } from '../components/InviteBanner'
 import { Footer, Nav } from '../components/SiteChrome'
 import { ButtonLink, Chip, PhotoVeil, Reveal, SectionHeader, cx } from '../components/ui'
 import {
@@ -6,6 +7,7 @@ import {
   formatDay,
   formatLongDate,
   instagramUrl,
+  whatsappCommunityUrl,
   stayTunedCover,
   tagline,
   type EventSummary,
@@ -19,6 +21,8 @@ import { useCountUp, useCountdown, useInView } from '../lib/hooks'
 type Upcoming = EventSummary | null | undefined
 
 const startsAt = (e: EventSummary) => new Date(`${e.date}T${e.startTime}:00`)
+/** Open for registration: the admin's switch is on and there's room left. */
+const isOpen = (e: EventSummary) => e.registrationOpen !== false && !(e.maxRunners !== null && e.registered >= e.maxRunners)
 const formatTime = (hhmm: string) =>
   new Date(`2000-01-01T${hhmm}:00`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 
@@ -51,16 +55,24 @@ function CrossfadePhotos({ photos, className }: { photos: Photo[]; className?: s
   return (
     <div className={cx('absolute inset-0 overflow-hidden', className)}>
       {photos.map((p, i) => (
-        <img
+        <div
           key={`${i}-${p.src}`}
-          src={p.src}
-          alt={p.alt}
-          style={{ objectPosition: p.position, transformOrigin: p.position }}
-          className={cx(
-            'absolute inset-0 h-full w-full object-cover transition-opacity duration-[1200ms]',
-            i === active ? 'animate-kenburns opacity-100' : 'opacity-0',
-          )}
-        />
+          className={cx('absolute inset-0 transition-opacity duration-[1200ms]', i === active ? 'opacity-100' : 'opacity-0')}
+          style={{ '--pos': p.position ?? 'center' } as CSSProperties}
+        >
+          {/* Phones are tall and these photos are wide: show the whole photo over a
+              blurred copy of itself instead of cropping to the middle person. */}
+          <img src={p.src} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl brightness-90 md:hidden" />
+          <img
+            src={p.src}
+            alt={p.alt}
+            className={cx(
+              // Phones: whole photo near the top, so the title can sit below it.
+              'absolute inset-0 h-full w-full object-contain object-[center_14%] md:object-cover md:[object-position:var(--pos)] md:[transform-origin:var(--pos)]',
+              i === active && 'animate-kenburns',
+            )}
+          />
+        </div>
       ))}
     </div>
   )
@@ -69,29 +81,30 @@ function CrossfadePhotos({ photos, className }: { photos: Photo[]; className?: s
 function Hero({ upcoming }: { upcoming: Upcoming }) {
   const heroPhotos = useSitePhotos('hero') // edited in Admin → Media
   return (
-    <section className="relative flex min-h-[max(100svh,760px)] items-center justify-center overflow-hidden bg-band py-32">
+    // Phones: text at the bottom, under the photo. Wider screens: centred over it.
+    <section className="relative flex min-h-[max(100svh,640px)] items-end justify-center overflow-hidden bg-band pb-24 pt-32 md:min-h-[max(100svh,760px)] md:items-center md:py-32">
       <CrossfadePhotos photos={heroPhotos} />
       {/* Even 20% white veil over the whole photo (no centre glow), so faces stay clear. */}
       <PhotoVeil />
       {/* White text over the photos; the soft shadow keeps it readable on light walls and sky. */}
-      <div className="relative flex flex-col items-center text-center text-white [text-shadow:0_2px_16px_rgba(0,0,0,0.55),0_1px_3px_rgba(0,0,0,0.35)]">
+      <div className="relative flex flex-col items-center px-6 text-center text-white [text-shadow:0_2px_16px_rgba(0,0,0,0.55),0_1px_3px_rgba(0,0,0,0.35)]">
         <h1 className="font-script font-normal leading-[0.78]">
           <span className="sr-only">7AM Run Club</span>
-          <span aria-hidden="true" className="block -rotate-[8deg] animate-write text-[clamp(6rem,12vw,9.5rem)]">
+          <span aria-hidden="true" className="block -rotate-[8deg] animate-write text-[4.25rem] md:text-[clamp(6rem,12vw,9.5rem)]">
             7AM
           </span>
           <span
             aria-hidden="true"
-            className="block -translate-y-2 translate-x-[12%] -rotate-[8deg] animate-write text-[clamp(5rem,10vw,8rem)] [animation-delay:1.1s]"
+            className="block -translate-y-2 translate-x-[12%] -rotate-[8deg] animate-write text-[3.75rem] [animation-delay:1.1s] md:text-[clamp(5rem,10vw,8rem)]"
           >
             Run Club
           </span>
         </h1>
-        <p className="mt-10 animate-rise text-xl font-medium [animation-delay:1.6s]">{tagline}</p>
+        <p className="mt-6 animate-rise text-lg font-medium [animation-delay:1.6s] md:mt-10 md:text-xl">{tagline}</p>
         {upcoming && <NextRunCountdown event={upcoming} />}
         <div className="mt-8 animate-rise [animation-delay:1.8s] [text-shadow:none]">
           <ButtonLink to="#upcoming" variant="pill">
-            {upcoming ? 'Register for the next run' : 'Next run details'}
+            {upcoming && isOpen(upcoming) ? 'Register for the next run' : 'Next run details'}
           </ButtonLink>
         </div>
       </div>
@@ -135,7 +148,7 @@ function Moments() {
   if (n === 0) return null
   const pad = (v: number) => String(v).padStart(2, '0')
   return (
-    <section id="moments" className="bg-page py-28">
+    <section id="moments" className="bg-page py-16 md:py-28">
       <div className="container-site">
         <SectionHeader
           eyebrow="01 · Moments"
@@ -152,7 +165,7 @@ function Moments() {
           as="div"
         >
           <figure
-            className="col-span-8"
+            className="col-span-12 md:col-span-8"
             onMouseEnter={() => setPaused(true)}
             onMouseLeave={() => setPaused(false)}
           >
@@ -201,7 +214,8 @@ function Moments() {
             type="button"
             onClick={() => setActive(next)}
             aria-label={`Next: ${homeCarousel[next].caption}`}
-            className="col-span-4 mt-6 text-left opacity-60 transition-opacity hover:opacity-90"
+            // The "next photo" peek only fits beside the main photo on wider screens.
+            className="col-span-4 mt-6 hidden text-left opacity-60 transition-opacity hover:opacity-90 md:block"
           >
             <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-band">
               <img src={homeCarousel[next].src} alt="" className="h-full w-full object-cover" />
@@ -229,7 +243,7 @@ function PreviousEventCard({ event, index }: { event: EventSummary; index: numbe
           />
           <PhotoVeil />
         </div>
-        <span className="pointer-events-none absolute -bottom-9 right-4 font-display text-[120px] font-semibold leading-none text-numeral">
+        <span className="pointer-events-none absolute -bottom-7 right-4 font-display text-[96px] font-semibold leading-none text-numeral md:-bottom-9 md:text-[120px]">
           {batchLabel(event.batch)}
         </span>
       </div>
@@ -253,10 +267,10 @@ function PreviousEvents() {
   const previousEvents = usePreviousEvents() // edited in Admin → Media
   if (previousEvents.length === 0) return null
   return (
-    <section className="bg-band py-28">
+    <section className="bg-band py-16 md:py-28">
       <div className="container-site">
         <SectionHeader eyebrow="02 · Archive" title="Previous Events" />
-        <div className="grid grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 gap-12 sm:grid-cols-2 sm:gap-6 md:grid-cols-3">
           {previousEvents.map((e, i) => (
             <PreviousEventCard key={`${e.batch}-${e.title}`} event={e} index={i} />
           ))}
@@ -274,22 +288,22 @@ function StartsIn({ event }: { event: EventSummary }) {
 /** Same card, same type pattern, shown while the admin hasn't posted the next run. */
 function StayTunedCard() {
   return (
-    <section id="upcoming" className="bg-page py-28">
+    <section id="upcoming" className="bg-page py-16 md:py-28">
       <div className="container-site">
         <SectionHeader eyebrow="03 · Upcoming Event" title="Next Run" />
         <Reveal className="grid grid-cols-12 overflow-hidden rounded-2xl border border-line bg-page shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
-          <div className="relative col-span-5 bg-band">
-            <img src={stayTunedCover} alt="The 7AM Run Club crew" className="h-full min-h-[440px] w-full object-cover" />
+          <div className="relative col-span-12 bg-band md:col-span-5">
+            <img src={stayTunedCover} alt="The 7AM Run Club crew" className="h-full min-h-[240px] w-full object-cover md:min-h-[440px]" />
             <PhotoVeil />
           </div>
-          <div className="col-span-7 flex flex-col p-10">
+          <div className="col-span-12 flex flex-col p-6 md:col-span-7 md:p-10">
             <p className="font-display text-[28px] font-semibold leading-tight">Stay Tuned for Next Run Details</p>
             <p className="mt-2 text-[15px] text-muted">The next run will be announced here soon. Every run starts at 7.</p>
-            <div className="mt-8 flex items-center justify-between rounded-lg bg-band px-5 py-4">
+            <div className="mt-8 flex flex-col gap-1 rounded-lg bg-band px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="font-display text-[15px] font-semibold">Registrations open when the run is posted</p>
               <p className="text-xs uppercase tracking-[0.12em] text-faint">Coming soon</p>
             </div>
-            <div className="mt-auto flex gap-3 pt-8">
+            <div className="mt-auto flex flex-wrap gap-3 pt-8">
               <ButtonLink to={instagramUrl} arrow>
                 Follow on Instagram
               </ButtonLink>
@@ -308,7 +322,7 @@ function UpcomingEvent({ upcoming }: { upcoming: Upcoming }) {
   // While loading, hold the card's space empty so neither version flashes in first.
   if (upcoming === undefined) {
     return (
-      <section id="upcoming" aria-busy="true" className="bg-page py-28">
+      <section id="upcoming" aria-busy="true" className="bg-page py-16 md:py-28">
         <div className="container-site">
           <SectionHeader eyebrow="03 · Upcoming Event" title="Next Run" />
           <div className="min-h-[440px] animate-pulse rounded-2xl border border-line bg-band" />
@@ -318,17 +332,19 @@ function UpcomingEvent({ upcoming }: { upcoming: Upcoming }) {
   }
   if (!upcoming) return <StayTunedCard />
   const e = upcoming
-  const spotsLeft = e.maxRunners ? e.maxRunners - e.registered : null
+  const spotsLeft = e.maxRunners ? Math.max(0, e.maxRunners - e.registered) : null
+  const full = spotsLeft === 0
+  const open = isOpen(e)
   return (
-    <section id="upcoming" className="bg-page py-28">
+    <section id="upcoming" className="bg-page py-16 md:py-28">
       <div className="container-site">
         <SectionHeader eyebrow="03 · Upcoming Event" title={`${e.title} — Batch ${batchLabel(e.batch)}`} />
         <Reveal className="grid grid-cols-12 overflow-hidden rounded-2xl border border-line bg-page shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
-          <div className="relative col-span-5 bg-band">
-            <img src={e.cover} alt={`${e.title} route`} className="h-full min-h-[440px] w-full object-cover" />
+          <div className="relative col-span-12 bg-band md:col-span-5">
+            <img src={e.cover} alt={`${e.title} route`} className="h-full min-h-[240px] w-full object-cover md:min-h-[440px]" />
             <PhotoVeil />
           </div>
-          <div className="col-span-7 flex flex-col p-10">
+          <div className="col-span-12 flex flex-col p-6 md:col-span-7 md:p-10">
             <p className="font-display text-[28px] font-semibold leading-tight">{formatDay(e.date)}</p>
             <p className="mt-2 text-[15px] text-muted">
               {formatTime(e.startTime)} · Meet at {e.meetingPoint}
@@ -337,11 +353,11 @@ function UpcomingEvent({ upcoming }: { upcoming: Upcoming }) {
               {e.distances.map((d) => (
                 <Chip key={d}>{d} KM</Chip>
               ))}
-              <span className="ml-1 font-display text-[15px] font-semibold">₹{e.feeInr}</span>
+              <span className="ml-1 font-display text-[15px] font-semibold">{e.feeInr === 0 ? 'Free' : `₹${e.feeInr}`}</span>
             </div>
             {/* Highlights appear only if the admin added them to this run. */}
             {!!e.highlights?.length && (
-              <dl className="mt-8 grid grid-cols-3 gap-6 border-t border-line pt-6">
+              <dl className="mt-8 grid grid-cols-1 gap-4 border-t border-line pt-6 sm:grid-cols-3 sm:gap-6">
                 {e.highlights.map((f) => (
                   <div key={f.title}>
                     <dt className="text-[15px] font-normal">{f.title}</dt>
@@ -350,16 +366,26 @@ function UpcomingEvent({ upcoming }: { upcoming: Upcoming }) {
                 ))}
               </dl>
             )}
-            <div className="mt-8 flex items-center justify-between rounded-lg bg-band px-5 py-4">
+            <div className="mt-8 flex flex-col gap-1 rounded-lg bg-band px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="font-display text-[15px] font-semibold">
-                {e.registered} registered{spotsLeft !== null && ` · ${spotsLeft} spots left`}
+                {open
+                  ? `${e.registered} registered${spotsLeft !== null ? ` · ${spotsLeft} spots left` : ''}`
+                  : full
+                    ? `Run full · ${e.registered} registered`
+                    : 'Registrations closed'}
               </p>
               <StartsIn event={e} />
             </div>
-            <div className="mt-auto flex gap-3 pt-8">
-              <ButtonLink to="/register" arrow>
-                Register Now
-              </ButtonLink>
+            <div className="mt-auto flex flex-wrap gap-3 pt-8">
+              {open ? (
+                <ButtonLink to="/register" arrow>
+                  Register Now
+                </ButtonLink>
+              ) : (
+                <ButtonLink to={whatsappCommunityUrl} arrow>
+                  Join WhatsApp Community
+                </ButtonLink>
+              )}
               <ButtonLink to="#moments" variant="outline">
                 View Moments
               </ButtonLink>
@@ -383,6 +409,7 @@ export default function Home() {
         <UpcomingEvent upcoming={upcoming} />
       </main>
       <Footer />
+      <InviteBanner />
     </>
   )
 }

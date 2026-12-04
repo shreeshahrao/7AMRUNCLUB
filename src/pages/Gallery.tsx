@@ -47,7 +47,8 @@ function GalleryCarousel({ photos, onOpen }: { photos: Photo[]; onOpen: (i: numb
   const [event, date] = (photos[active] ?? photos[0]).caption.split(' · ')
   return (
     <div onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} className="group">
-      <div className="relative aspect-[21/9] overflow-hidden rounded-xl bg-band">
+      {/* 21:9 is a thin strip on a phone, so it's 4:3 there. */}
+      <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-band md:aspect-[21/9]">
         {photos.map((p, i) => (
           <button
             key={`${i}-${p.src}`}
@@ -176,7 +177,7 @@ export default function Gallery() {
             {galleryPhotos.length === 0 ? (
               <p className="mt-16 text-[17px] text-muted">Photos from our runs will appear here.</p>
             ) : (
-              <div className="mt-16 grid grid-cols-3 gap-6">
+              <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-6 md:mt-16 md:grid-cols-3 md:gap-6">
                 {galleryPhotos.map((p, i) => (
                   <Reveal key={`${i}-${p.src}`} delay={(i % 3) * 80}>
                     <button type="button" onClick={() => setOpen(galleryCarousel.length + i)} className="group block w-full text-left">

@@ -98,11 +98,11 @@ export function CropDialog({
   }
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[300] flex items-center justify-center bg-ink/80 p-6">
-      <div className="w-full max-w-[560px] animate-rise rounded-2xl bg-page p-8">
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[300] flex items-center justify-center bg-ink/80 p-3 md:p-6">
+      <div className="w-full max-w-[560px] animate-rise rounded-2xl bg-page p-5 md:p-8">
         <p className="eyebrow text-faint">Crop</p>
-        <h2 className="mt-2 text-[28px] font-light leading-tight">{title}</h2>
-        <div className="relative mt-6 h-[360px] overflow-hidden rounded-xl bg-ink">
+        <h2 className="mt-2 text-[24px] font-light leading-tight md:text-[28px]">{title}</h2>
+        <div className="relative mt-5 h-[300px] overflow-hidden rounded-xl bg-ink md:mt-6 md:h-[360px]">
           {src && <Cropper
             image={src}
             crop={crop}

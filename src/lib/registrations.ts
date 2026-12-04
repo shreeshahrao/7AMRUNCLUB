@@ -8,8 +8,9 @@ import { supabase } from './supabase'
 type SubmitResult = { ok: true } | { ok: false; error: 'already' | 'closed' | 'invite-used' | 'upload' | 'network' }
 
 /**
- * Uploads the payment screenshot to payment-proofs/{uid}/… (private: the runner and
- * admins can read it), then saves the registration as pending for an admin to verify.
+ * Uploads the payment screenshot (if any) to payment-proofs/{uid}/… (private: the runner
+ * and admins can read it), then saves the registration as pending for an admin to verify.
+ * Free (₹0) runs have no screenshot.
  */
 export async function submitRegistration(input: {
   eventId: string
@@ -18,16 +19,20 @@ export async function submitRegistration(input: {
   phone: string
   emergency: string
   km: Distance
-  proof: File
+  /** null for a free run */
+  proof: File | null
   /** "Have you run with 7 AM RUN CLUB before?" */
   ranBefore: boolean
   /** The admin's invite for this runner; lets them in while the run is closed or full. */
   inviteId?: string
 }): Promise<SubmitResult> {
-  const ext = input.proof.name.split('.').pop()?.toLowerCase() || 'jpg'
-  const path = `${input.uid}/${input.eventId}-${Date.now()}.${ext}`
-  const up = await supabase.storage.from('payment-proofs').upload(path, input.proof, { contentType: input.proof.type })
-  if (up.error) return { ok: false, error: 'upload' }
+  let path: string | null = null
+  if (input.proof) {
+    const ext = input.proof.name.split('.').pop()?.toLowerCase() || 'jpg'
+    path = `${input.uid}/${input.eventId}-${Date.now()}.${ext}`
+    const up = await supabase.storage.from('payment-proofs').upload(path, input.proof, { contentType: input.proof.type })
+    if (up.error) return { ok: false, error: 'upload' }
+  }
 
   const { error } = await supabase.from('registrations').insert({
     event_id: input.eventId,
@@ -148,7 +153,7 @@ export interface Invite {
 
 const one = <T>(v: T | T[] | null): T | null => (Array.isArray(v) ? (v[0] ?? null) : v)
 type Named = { full_name: string }
-type InviteEvent = { title: string; event_date: string; status: string }
+type InviteEvent = { title: string; event_date: string; start_time?: string | null; status: string }
 
 export async function fetchInvites(eventId: string): Promise<Invite[] | null> {
   // Two links to profiles (who it's for, who used it), so each is named.
@@ -258,23 +263,57 @@ export interface MyInvite {
   eventId: string
   eventTitle: string
   eventDate: string
+  /** When the run starts; the invite stops counting from this moment. */
+  startsAt: Date
 }
 
-/** The signed-in runner's unused personal invites to upcoming published runs. */
+/**
+ * The signed-in runner's unused personal invites to published runs that haven't started
+ * yet and that they haven't registered for some other way (e.g. before being invited).
+ */
 export async function fetchMyInvites(uid: string): Promise<MyInvite[]> {
-  const { data, error } = await supabase
-    .from('registration_invites')
-    .select('id, event_id, events(title, event_date, status)')
-    .eq('user_id', uid) // admins can read every invite, so filter to this runner explicitly
-    .is('used_at', null)
+  const [{ data, error }, mine] = await Promise.all([
+    supabase
+      .from('registration_invites')
+      .select('id, event_id, events(title, event_date, start_time, status)')
+      .eq('user_id', uid) // admins can read every invite, so filter to this runner explicitly
+      .is('used_at', null),
+    supabase.from('registrations').select('event_id').eq('user_id', uid),
+  ])
   if (error || !data) return []
-  const today = new Date().toISOString().slice(0, 10)
+  const registered = new Set((mine.data ?? []).map((r) => r.event_id as string))
+  const now = Date.now()
   return data.flatMap((i) => {
     const e = one(i.events as InviteEvent | InviteEvent[] | null)
-    return e && e.status === 'published' && e.event_date >= today
-      ? [{ id: i.id, eventId: i.event_id, eventTitle: e.title, eventDate: e.event_date }]
-      : []
+    if (!e || e.status !== 'published' || registered.has(i.event_id)) return []
+    // Local date + start time, e.g. 25 Dec 07:00 — gone from 07:00, not from midnight.
+    const startsAt = new Date(`${e.event_date}T${String(e.start_time ?? '07:00').slice(0, 5)}:00`)
+    return startsAt.getTime() > now ? [{ id: i.id, eventId: i.event_id, eventTitle: e.title, eventDate: e.event_date, startsAt }] : []
   })
+}
+
+/**
+ * Deletes a run and everything that belongs to it: its registrations (with their payment
+ * screenshots), its invites and its cover / QR images. Runners' accounts are untouched.
+ * Registrations go first because the database won't drop a run that still has them.
+ */
+export async function deleteEvent(ev: AdminEventOption): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { data: regs, error: readErr } = await supabase.from('registrations').select('id, payment_path').eq('event_id', ev.id)
+  if (readErr) return { ok: false, error: readErr.message }
+
+  if (regs.length) {
+    const { error } = await supabase.from('registrations').delete().eq('event_id', ev.id)
+    if (error) return { ok: false, error: error.message }
+  }
+  const { error } = await supabase.from('events').delete().eq('id', ev.id) // invites go with it (on delete cascade)
+  if (error) return { ok: false, error: error.message }
+
+  // Files last, once the rows are gone; a leftover file is harmless, a missing one isn't.
+  const proofs = regs.flatMap((r) => (r.payment_path ? [r.payment_path as string] : []))
+  if (proofs.length) await supabase.storage.from('payment-proofs').remove(proofs)
+  const images = [ev.coverPath, ev.qrPath].filter((p): p is string => !!p)
+  if (images.length) await supabase.storage.from('public-media').remove(images)
+  return { ok: true }
 }
 
 /** Deletes a link so it stops working; used ones are kept as a record. */

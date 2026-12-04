@@ -12,7 +12,7 @@ export const publicMediaUrl = (path: string) => supabase.storage.from('public-me
 
 /**
  * The next run the admin has published (today or later), or null when there is none.
- * Any failure also returns null, so visitors see "Stay Tuned" rather than stale details.
+ * Throws if Supabase can't be reached; useUpcomingEvent handles that.
  */
 export async function fetchUpcomingEvent(): Promise<EventSummary | null> {
   // select('*') keeps this working even before the highlights migration has been run.
@@ -25,7 +25,8 @@ export async function fetchUpcomingEvent(): Promise<EventSummary | null> {
     .order('start_time')
     .limit(1)
     .maybeSingle()
-  if (error || !e) return null
+  if (error) throw error // the hook decides: "Stay Tuned" on first load, keep the old copy on a re-check
+  if (!e) return null
 
   const { data: counts } = await supabase.rpc('event_counts', { p_event: e.id })
   const highlights = ((e.highlights ?? []) as Highlight[]).filter((h) => h?.title?.trim())
@@ -43,6 +44,8 @@ export async function fetchUpcomingEvent(): Promise<EventSummary | null> {
     maxRunners: e.max_runners,
     registrationOpen: e.registration_open,
     details: e.details ?? '',
+    qrUrl: e.qr_path ? publicMediaUrl(e.qr_path) : null,
+    upiId: e.upi_id ?? null,
     highlights,
   }
 }
@@ -96,14 +99,36 @@ export function useMyRegistrations(uid: string | undefined) {
 }
 
 /** undefined while loading, then the published run or null. */
-export function useUpcomingEvent() {
+export function useUpcomingEvent(refreshMs = 30_000) {
   const [event, setEvent] = useState<EventSummary | null | undefined>(undefined)
   useEffect(() => {
     let live = true
-    fetchUpcomingEvent().then((e) => live && setEvent(e))
+    fetchUpcomingEvent()
+      .catch(() => null) // first load failed: show "Stay Tuned" rather than stale details
+      .then((e) => live && setEvent(e))
+    const recheck = async () => {
+      const e = await fetchUpcomingEvent().catch(() => undefined) // a failed re-check keeps what's showing
+      if (live && e !== undefined) setEvent(e)
+    }
+    // Instant: Supabase Realtime tells open pages the moment an admin saves a run
+    // (e.g. closes registrations). Changes arriving together are fetched once.
+    let pending: number | undefined
+    const channel = supabase
+      .channel(`events-${Math.random().toString(36).slice(2)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'events' }, () => {
+        window.clearTimeout(pending)
+        pending = window.setTimeout(recheck, 250)
+      })
+      .subscribe()
+    // Backup for a dropped connection, and for the run filling up (other runners'
+    // registrations aren't broadcast to visitors).
+    const id = window.setInterval(recheck, refreshMs)
     return () => {
       live = false
+      window.clearInterval(id)
+      window.clearTimeout(pending)
+      supabase.removeChannel(channel)
     }
-  }, [])
+  }, [refreshMs])
   return event
 }

@@ -84,27 +84,27 @@ export default function Profile() {
       <Nav />
       <main>
         {/* Approved-design header: dossier eyebrow, km stat, giant ghost "KM". */}
-        <section className="relative overflow-hidden bg-band pb-16 pt-[152px]">
-          <p aria-hidden="true" className="pointer-events-none absolute -bottom-10 right-[4%] font-display text-[256px] font-semibold leading-none text-[#707070]/[0.14]">
+        <section className="relative overflow-hidden bg-band pb-10 pt-28 md:pb-16 md:pt-[152px]">
+          <p aria-hidden="true" className="pointer-events-none absolute -bottom-6 right-[4%] font-display text-[140px] font-semibold leading-none text-[#707070]/[0.14] md:-bottom-10 md:text-[256px]">
             KM
           </p>
-          <div className="container-site relative flex items-end justify-between">
+          <div className="container-site relative flex flex-col items-start gap-6 md:flex-row md:items-end md:justify-between">
             <div className="animate-rise">
               <p className="eyebrow">01 · Runner Dossier</p>
-              <h1 className="mt-4 text-[60px] font-light leading-none tracking-[-0.025em]">User Profile</h1>
+              <h1 className="mt-4 text-[40px] font-light leading-none tracking-[-0.025em] md:text-[60px]">User Profile</h1>
             </div>
-            <div className="mr-[18%] animate-rise rounded-xl bg-page px-8 py-5 [animation-delay:100ms]">
-              <p className="font-display text-[60px] font-semibold leading-none">{eventKm}</p>
+            <div className="animate-rise rounded-xl bg-page px-6 py-4 [animation-delay:100ms] md:mr-[18%] md:px-8 md:py-5">
+              <p className="font-display text-[44px] font-semibold leading-none md:text-[60px]">{eventKm}</p>
               <p className="mt-2 text-xs uppercase tracking-[0.15em] text-faint">km · club runs</p>
             </div>
           </div>
         </section>
 
         {/* 02 · Details */}
-        <section className="bg-page py-16">
-          {/* Runner ID card: identity on the dark panel, contact details as tiles. */}
+        <section className="bg-page py-10 md:py-16">
+          {/* Runner ID card: identity on the dark panel, contact details as tiles. Stacked on phones. */}
           <div className="container-site grid grid-cols-12 gap-6">
-            <div className="relative col-span-4 flex flex-col overflow-hidden rounded-2xl bg-ink p-8 text-page">
+            <div className="relative col-span-12 flex flex-col overflow-hidden rounded-2xl bg-ink p-6 text-page md:col-span-4 md:p-8">
               <span aria-hidden="true" className="pointer-events-none absolute -bottom-8 -right-3 font-display text-[150px] font-semibold leading-none text-page/[0.06]">
                 7AM
               </span>
@@ -117,8 +117,8 @@ export default function Profile() {
                   <span className="font-display text-[34px] font-semibold text-page/70">{initials}</span>
                 )}
               </div>
-              <h2 className="mt-5 text-[32px] font-light capitalize leading-tight">{session.name}</h2>
-              <div className="mt-4 flex items-end gap-5">
+              <h2 className="mt-5 break-words text-[32px] font-light capitalize leading-tight">{session.name}</h2>
+              <div className="mt-4 flex flex-wrap items-end gap-x-5 gap-y-2">
                 <p className="font-display leading-none">
                   <span className="text-[52px] font-semibold">{age}</span>
                   <span className="ml-1.5 text-xs uppercase tracking-[0.18em] text-page/60">yrs</span>
@@ -155,9 +155,9 @@ export default function Profile() {
               </div>
             </div>
 
-            <div className="col-span-8 rounded-2xl border border-line p-8">
+            <div className="col-span-12 rounded-2xl border border-line p-5 md:col-span-8 md:p-8">
               <p className="eyebrow">Details</p>
-              <dl className="mt-6 grid grid-cols-2 gap-4">
+              <dl className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
                 <InfoTile label="Born" value={extras?.dob ? formatLongDate(extras.dob) : null} />
                 <InfoTile label="Gender" value={genderLabel(extras?.gender ?? null)} />
                 <InfoTile label="Phone" value={`+91 ${formatPhone(session.phone)}`} href={`tel:+91${session.phone}`} />
@@ -172,7 +172,7 @@ export default function Profile() {
             </div>
           </div>
 
-          <div ref={statsRef} className="container-site mt-12 grid grid-cols-3 gap-6">
+          <div ref={statsRef} className="container-site mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-6 md:mt-12">
             <StatTile label="Events registered" value={live.length} start={inView} />
             <StatTile label="Runs completed" value={runsDone} start={inView} />
             <StatTile label="Total km · verified runs" value={eventKm} suffix=" km" start={inView} />
@@ -180,9 +180,9 @@ export default function Profile() {
         </section>
 
         {/* 03 · My registrations */}
-        <section className="bg-band py-24">
+        <section className="bg-band py-14 md:py-24">
           <div className="container-site grid grid-cols-12 gap-6">
-            <Reveal className="col-span-12 rounded-2xl bg-page p-8">
+            <Reveal className="col-span-12 overflow-x-auto rounded-2xl bg-page p-5 md:p-8">
               <p className="eyebrow">03 · My registrations</p>
               {registrations === undefined ? (
                 <p className="mt-6 text-[15px] text-faint">Loading your registrations…</p>

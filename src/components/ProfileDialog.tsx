@@ -150,8 +150,8 @@ export function ProfileDialog({
     onSaved()
   }
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title" className="fixed inset-0 z-[200] flex items-center justify-center overflow-y-auto bg-ink/70 p-6">
-      <form noValidate onSubmit={save} className="my-auto w-full max-w-[600px] animate-rise rounded-2xl bg-page px-10 py-8">
+    <div role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title" className="fixed inset-0 z-[200] flex items-center justify-center overflow-y-auto bg-ink/70 p-3 md:p-6">
+      <form noValidate onSubmit={save} className="my-auto w-full max-w-[600px] animate-rise rounded-2xl bg-page px-5 py-6 md:px-10 md:py-8">
         <p className="eyebrow text-faint">{completing ? 'One last step' : 'Your details'}</p>
         <h2 id="profile-dialog-title" className="mt-3 text-[32px] font-light leading-tight tracking-[-0.02em]">
           {completing ? 'Complete your profile' : 'Edit profile'}
@@ -216,9 +216,9 @@ export function ProfileDialog({
         )}
 
         {/* Name, email, phone, date of birth, gender, location, emergency contact. Age isn't a field: it's worked out from the date of birth. */}
-        <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-4">
+        <div className="mt-6 grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2">
           <TextField
-            className="col-span-2"
+            className="sm:col-span-2"
             label="Full name"
             autoComplete="name"
             maxLength={60}
@@ -228,7 +228,7 @@ export function ProfileDialog({
           />
           {/* Full width so long addresses aren't cut off. */}
           <TextField
-            className="col-span-2"
+            className="sm:col-span-2"
             label="Email"
             type="email"
             value={session.email}
@@ -264,7 +264,7 @@ export function ProfileDialog({
             error={show('location')}
           />
           <PhoneField
-            className="col-span-2"
+            className="sm:col-span-2"
             label="Emergency contact"
             value={emergency}
             onChange={setEmergency}

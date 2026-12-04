@@ -24,7 +24,7 @@ function PhotoPanel({
   // Photos come from Admin → Media and can change in number; stay inside the list.
   const active = photos.length ? rawActive % photos.length : 0
   return (
-    <div className="relative overflow-hidden bg-ink">
+    <div className="relative h-full min-h-[42svh] overflow-hidden bg-ink md:min-h-0">
       {photos.map((p, i) => (
         <img
           key={p.src + i}
@@ -38,12 +38,12 @@ function PhotoPanel({
         />
       ))}
       <div className="absolute inset-0 bg-[linear-gradient(to_top,rgba(43,43,43,.75)_0%,rgba(43,43,43,0)_60%)]" />
-      {tag && <div className="absolute right-12 top-10">{tag}</div>}
-      <div className="absolute bottom-12 left-16 text-page">
-        <p aria-hidden="true" className="origin-left -rotate-[8deg] animate-write font-script text-[clamp(64px,6.5vw,96px)] leading-none">
+      {tag && <div className="absolute right-6 top-6 md:right-12 md:top-10">{tag}</div>}
+      <div className="absolute bottom-6 left-6 text-page md:bottom-12 md:left-16">
+        <p aria-hidden="true" className="origin-left -rotate-[8deg] animate-write font-script text-[clamp(48px,6.5vw,96px)] leading-none">
           {wordmark}
         </p>
-        <p className="mt-8 text-[17px] text-page/80">{subline}</p>
+        <p className="mt-4 text-[15px] text-page/80 md:mt-8 md:text-[17px]">{subline}</p>
         <div className="mt-5 flex gap-2" aria-hidden="true">
           {photos.map((p, i) => (
             <span
@@ -80,24 +80,28 @@ export function AuthLayout({
 }) {
   const panel = <PhotoPanel photos={photos} wordmark={wordmark} subline={subline} tag={tag} />
   const form = (
-    <div className="relative flex items-center justify-center bg-page px-12 py-24">
+    <div className="relative flex items-center justify-center bg-page px-6 pb-16 pt-24 md:px-12 md:py-24">
       <Link to="/" className="absolute left-1/2 top-10 -translate-x-1/2 font-display text-[15px] font-semibold tracking-[0.08em] hover:opacity-70">
         7AMRUNCLUB
       </Link>
-      {topRight && <div className="absolute right-12 top-10">{topRight}</div>}
-      <div className="-mt-6 w-full max-w-[400px]">{children}</div>
+      {topRight && <div className="absolute right-6 top-10 md:right-12">{topRight}</div>}
+      <div className="w-full max-w-[400px] md:-mt-6">{children}</div>
     </div>
   )
   return (
     <>
       <main
         // min-height (not height) so a long form grows the split area instead of overlapping the footer.
-        className={cx('grid min-h-[max(100svh,720px)]', mirrored ? 'grid-cols-[45fr_55fr]' : 'grid-cols-[55fr_45fr]')}
+        // Phones: photo as a banner on top, form below. Wider screens: side by side.
+        className={cx(
+          'grid grid-cols-1 md:min-h-[max(100svh,720px)]',
+          mirrored ? 'md:grid-cols-[45fr_55fr]' : 'md:grid-cols-[55fr_45fr]',
+        )}
       >
         {mirrored ? (
           <>
-            {form}
-            {panel}
+            <div className="order-2 md:order-1">{form}</div>
+            <div className="order-1 md:order-2">{panel}</div>
           </>
         ) : (
           <>

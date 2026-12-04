@@ -80,8 +80,9 @@ export default function AdminRunners() {
         <PageHeaderBand eyebrow="Admin · 7AM Run Club" title="Runners" description="Everyone who has signed in. Filter by age, gender and first run with 7AM." />
         <section className="bg-band pb-28">
           <div className="container-site">
-            <div className="rounded-2xl bg-page p-10">
-              <div className="grid grid-cols-4 gap-6">
+            {/* On phones, the table scrolls sideways inside the card instead of widening the page. */}
+            <div className="rounded-2xl bg-page p-5 md:p-10 max-md:[&_table]:block max-md:[&_table]:overflow-x-auto max-md:[&_table]:whitespace-nowrap">
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-6">
                 {[
                   ['Runners', counts.total],
                   ['First run with 7AM', counts.first],
@@ -101,10 +102,10 @@ export default function AdminRunners() {
                   placeholder="Search name, email, phone or place"
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
-                  className="h-12 w-72 rounded-lg bg-band px-4 text-sm font-normal outline-none focus:ring-2 focus:ring-ink/60"
+                  className="h-12 w-full rounded-lg bg-band px-4 text-sm font-normal outline-none focus:ring-2 focus:ring-ink/60 sm:w-72"
                 />
                 <RunnerFilterBar value={rf} onChange={setRf} />
-                <Button variant="outline" onClick={exportCsv} disabled={!shown.length} className="ml-auto h-12">
+                <Button variant="outline" onClick={exportCsv} disabled={!shown.length} className="h-12 sm:ml-auto">
                   Export CSV
                 </Button>
               </div>

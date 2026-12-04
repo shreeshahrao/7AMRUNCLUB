@@ -10,6 +10,7 @@ import { batchLabel, formatDateTime, formatLongDate, formatPhone, payment, type 
 import { publicMediaUrl } from '../../lib/events'
 import {
   createInvite,
+  deleteEvent,
   fetchAdminEvents,
   fetchInvites,
   fetchRegistrants,
@@ -25,7 +26,15 @@ import { supabase } from '../../lib/supabase'
 import { StatusChip } from '../Profile'
 
 const Card = ({ children, className }: { children: ReactNode; className?: string }) => (
-  <div className={cx('rounded-2xl bg-page p-10', className)}>{children}</div>
+  // On phones, wide tables scroll sideways inside the card instead of widening the page.
+  <div
+    className={cx(
+      'rounded-2xl bg-page p-5 md:p-10 max-md:[&_table]:block max-md:[&_table]:overflow-x-auto max-md:[&_table]:whitespace-nowrap',
+      className,
+    )}
+  >
+    {children}
+  </div>
 )
 
 // What the public-media bucket accepts. SVG is turned into PNG first (QR codes often
@@ -301,6 +310,10 @@ function EventTab() {
   const [status, setStatus] = useState<'draft' | 'published' | null>(null)
   const [paths, setPaths] = useState<{ cover?: string; qr?: string }>({})
   const [events, setEvents] = useState<AdminEventOption[] | undefined>(undefined)
+  // The run waiting for "Delete run" in the confirm dialog.
+  const [deleting, setDeleting] = useState<AdminEventOption | null>(null)
+  const [removing, setRemoving] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState('')
   const [error, setError] = useState('')
@@ -317,7 +330,7 @@ function EventTab() {
     title: { missing: !f.title.trim(), name: 'event title', hint: 'Enter the event title' },
     date: { missing: !f.date, name: 'date', hint: 'Choose the date' },
     place: { missing: !f.place.trim(), name: 'meeting point', hint: 'Enter where runners meet' },
-    fee: { missing: !feeOk, name: 'fee', hint: 'Enter the fee' },
+    fee: { missing: !feeOk, name: 'fee', hint: 'Enter the fee (0 for a free run)' },
     distance: { missing: !f.five && !f.three, name: 'a distance (5 KM or 3 KM)', hint: 'Pick at least one distance' },
     cover: { missing: !cover, name: 'cover image', hint: 'Choose a cover image' },
   }
@@ -375,11 +388,8 @@ function EventTab() {
 
   const reloadEvents = () => fetchAdminEvents().then((es) => (setEvents(es), es))
   useEffect(() => {
-    reloadEvents().then((es) => {
-      const today = new Date().toISOString().slice(0, 10)
-      const next = [...es].reverse().find((e) => e.date >= today)
-      if (next) edit(next)
-    })
+    // Opens on a blank "New event"; existing runs are edited from "All events".
+    reloadEvents()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on opening the tab
   }, [])
 
@@ -427,10 +437,18 @@ function EventTab() {
         : supabase.from('events').insert(row).select('id').single()
       const { data, error: dbError } = await query
       if (dbError) throw dbError
-      setEventId(data.id)
-      setStatus(row.status as 'draft' | 'published')
-      setSaved(mode === 'publish' ? 'Event published — it now shows on Home' : 'Draft saved (not shown on Home)')
       reloadEvents()
+      if (mode === 'publish') {
+        // Start the next one from a clean form; the run lives on under "All events" → Edit.
+        edit(null)
+        setSaved(`${row.title} is live on Home. To change it, use Edit under All events below.`)
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+      } else {
+        // A draft is work in progress, so keep it open.
+        setEventId(data.id)
+        setStatus('draft')
+        setSaved('Draft saved (not shown on Home)')
+      }
     } catch (err) {
       console.error(err)
       const msg = (err as { message?: string }).message ?? ''
@@ -455,15 +473,17 @@ function EventTab() {
   return (
     <>
       <Card>
-        <div className="mb-8 flex items-end justify-between">
+        {/* At the top, since publishing clears the form and scrolls back up. */}
+        {saved && <p className="mb-6 animate-rise rounded-lg bg-band px-5 py-4 text-sm">✓ {saved}</p>}
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="eyebrow">
               {editing ? `Batch ${batchLabel(editing.batch)} · ${editing.status === 'published' ? 'live on the site' : 'draft'}` : 'Batch number · automatic'}
             </p>
-            <h2 className="mt-3 text-[48px] font-light leading-none tracking-[-0.025em]">{editing ? 'Edit event' : 'New event'}</h2>
+            <h2 className="mt-3 text-[34px] font-light leading-none tracking-[-0.025em] md:text-[48px]">{editing ? 'Edit event' : 'New event'}</h2>
           </div>
           {eventId && (
-            <button type="button" onClick={() => edit(null)} className="mb-1 mr-auto ml-8 text-sm underline underline-offset-4">
+            <button type="button" onClick={() => edit(null)} className="mb-1 text-sm underline underline-offset-4 md:mr-auto md:ml-8">
               + New event
             </button>
           )}
@@ -474,7 +494,7 @@ function EventTab() {
           </label>
         </div>
         <form noValidate onSubmit={(e) => publish(e, 'publish')} className="grid grid-cols-12 gap-x-6 gap-y-5">
-          <div className="col-span-7 space-y-5">
+          <div className="col-span-12 space-y-5 md:col-span-7">
             <div>
               <TextField label="Event title" value={f.title} onChange={set('title')} maxLength={80} className={cx(bad('title') && redRing)} />
               <Hint k="title" />
@@ -518,6 +538,11 @@ function EventTab() {
               </div>
               <Hint k="distance" />
               <Hint k="fee" />
+              {!bad('fee') && (
+                <p className="mt-2 text-xs text-faint">
+                  {f.fee === '0' ? 'Free run: runners register without paying or uploading a screenshot.' : 'Enter 0 for a free run.'}
+                </p>
+              )}
             </div>
             <div>
               <label className="mb-2 block text-sm font-normal" htmlFor="details">
@@ -562,7 +587,7 @@ function EventTab() {
               </div>
             </div>
           </div>
-          <div className="col-span-5 space-y-5">
+          <div className="col-span-12 space-y-5 md:col-span-5">
             <div className={cx(bad('cover') && '[&_label>span:nth-of-type(2)]:border-2 [&_label>span:nth-of-type(2)]:border-solid [&_label>span:nth-of-type(2)]:border-[#dc2626]')}>
               <ImagePicker
                 label="Cover image"
@@ -610,14 +635,13 @@ function EventTab() {
               </div>
             </div>
           </div>
-          <div className="col-span-12 flex items-center gap-3 border-t border-line pt-6">
+          <div className="col-span-12 flex flex-wrap items-center gap-3 border-t border-line pt-6">
             <Button type="submit" arrow={!busy} disabled={busy}>
               {busy ? 'Saving…' : status === 'published' ? 'Save changes' : 'Publish event'}
             </Button>
             <Button type="button" variant="outline" disabled={busy} onClick={(e) => publish(e, 'draft')}>
               Save draft
             </Button>
-            {saved && <p className="ml-3 animate-rise text-sm">✓ {saved}</p>}
           </div>
           {error && (
             <div className="col-span-12">
@@ -655,8 +679,11 @@ function EventTab() {
                     <button type="button" onClick={() => edit(e)} className="mr-5 underline-offset-4 hover:underline">
                       Edit
                     </button>
-                    <button type="button" onClick={() => edit(e, true)} className="underline-offset-4 hover:underline">
+                    <button type="button" onClick={() => edit(e, true)} className="mr-5 underline-offset-4 hover:underline">
                       Duplicate
+                    </button>
+                    <button type="button" onClick={() => setDeleting(e)} className="text-[#dc2626] underline-offset-4 hover:underline">
+                      Delete
                     </button>
                   </td>
                 </tr>
@@ -665,6 +692,57 @@ function EventTab() {
           </table>
         )}
       </Card>
+
+      {deleting && (
+        <div role="dialog" aria-modal="true" aria-labelledby="delete-run-title" className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/70 p-4" onClick={() => !removing && setDeleting(null)}>
+          <div className="w-full max-w-[460px] rounded-2xl bg-page p-6 md:p-8" onClick={(ev) => ev.stopPropagation()}>
+            <p className="eyebrow text-faint">Delete run</p>
+            <h3 id="delete-run-title" className="mt-3 text-[26px] font-light leading-tight">
+              Delete {deleting.title}?
+            </h3>
+            <p className="mt-3 text-[15px] leading-6 text-muted">
+              {deleting.registered > 0 ? (
+                <>
+                  This also deletes its <span className="font-medium text-ink">{deleting.registered} registration{deleting.registered === 1 ? '' : 's'}</span>,
+                  their payment screenshots and any invites.{' '}
+                </>
+              ) : (
+                'No one has registered for it yet. '
+              )}
+              It disappears from the site straight away. Runners' accounts are not affected.
+            </p>
+            <p className="mt-3 text-sm font-medium text-[#dc2626]">This can't be undone.</p>
+            {deleteError && (
+              <div className="mt-4">
+                <FormBanner>{deleteError}</FormBanner>
+              </div>
+            )}
+            <div className="mt-6 flex flex-wrap gap-3">
+              <button
+                type="button"
+                disabled={removing}
+                onClick={async () => {
+                  setRemoving(true)
+                  setDeleteError('')
+                  const res = await deleteEvent(deleting)
+                  setRemoving(false)
+                  if (!res.ok) return setDeleteError(`Couldn't delete the run: ${res.error}`)
+                  if (deleting.id === eventId) edit(null)
+                  setSaved(`${deleting.title} was deleted.`)
+                  setDeleting(null)
+                  reloadEvents()
+                }}
+                className="h-14 rounded-lg bg-[#dc2626] px-8 text-[15px] font-medium text-white transition-colors hover:bg-[#b91c1c] disabled:opacity-50"
+              >
+                {removing ? 'Deleting…' : 'Delete run'}
+              </button>
+              <Button type="button" variant="outline" disabled={removing} onClick={() => setDeleting(null)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   )
 }
@@ -830,7 +908,7 @@ function RegistrationsTab() {
     <Card>
       <div className="flex flex-wrap items-center gap-4">
         <select
-          className="h-12 rounded-lg bg-band px-4 text-sm font-normal outline-none"
+          className="h-12 w-full rounded-lg bg-band px-4 text-sm font-normal outline-none sm:w-auto"
           value={eventId}
           onChange={(e) => setEventId(e.target.value)}
           disabled={!events?.length}
@@ -850,14 +928,14 @@ function RegistrationsTab() {
           placeholder="Search name or phone"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          className="h-12 w-64 rounded-lg bg-band px-4 text-sm font-normal outline-none focus:ring-2 focus:ring-ink/60"
+          className="h-12 w-full rounded-lg bg-band px-4 text-sm font-normal outline-none focus:ring-2 focus:ring-ink/60 sm:w-64"
         />
-        <Button variant="outline" onClick={exportCsv} className="ml-auto h-12">
+        <Button variant="outline" onClick={exportCsv} className="h-12 sm:ml-auto">
           Export CSV
         </Button>
       </div>
 
-      <div className="mt-8 grid grid-cols-4 gap-6">
+      <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-6">
         {[
           ['Registered', counts.registered],
           ['5 KM', counts.five],

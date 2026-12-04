@@ -20,6 +20,9 @@ export interface EventSummary {
   maxRunners: number | null
   /** The admin's "Registrations open" switch; missing on the sample runs (treated as open). */
   registrationOpen?: boolean
+  /** The payment QR the admin uploaded for this run, and the UPI ID they entered. */
+  qrUrl?: string | null
+  upiId?: string | null
   /** The admin's announcement ("Run details"), shown as typed at the top of Registration. */
   details?: string
   runners?: number

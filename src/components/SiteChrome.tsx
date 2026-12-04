@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { signOut } from '../lib/auth'
 import { useScrollDirection } from '../lib/hooks'
@@ -27,23 +28,45 @@ const publicLinks = [
   { to: '/gallery', label: 'Gallery' },
 ]
 
+/** Three-line / X button that opens the menu on phones (hidden from md up). */
+function MenuButton({ open, onClick }: { open: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-expanded={open}
+      aria-label={open ? 'Close menu' : 'Open menu'}
+      className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full text-ink md:hidden"
+    >
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+        {open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+      </svg>
+    </button>
+  )
+}
+
+const mobileLinkClass = (active: boolean) =>
+  cx('block border-b border-line py-4 text-[19px] font-light last:border-b-0', active ? 'text-ink' : 'text-muted')
+
 /** 80px public nav. Over the Home hero it starts transparent; it hides on scroll down. */
 export function Nav({ overHero = false }: { overHero?: boolean }) {
   const { hidden, scrolled } = useScrollDirection()
   const signedIn = !!useSession()
-  const solid = !overHero || scrolled
+  const [open, setOpen] = useState(false)
+  const solid = !overHero || scrolled || open
   const links = [...publicLinks, signedIn ? { to: '/profile', label: 'Profile' } : { to: '/login', label: 'Login' }]
   return (
     <header
       className={cx(
         'fixed inset-x-0 top-0 z-50 transition-[transform,background-color,backdrop-filter] duration-300',
-        hidden ? '-translate-y-full' : 'translate-y-0',
-        solid ? 'bg-page/85 backdrop-blur-md' : 'bg-transparent',
+        hidden && !open ? '-translate-y-full' : 'translate-y-0',
+        solid ? 'bg-page/95 backdrop-blur-md' : 'bg-transparent',
       )}
     >
-      <nav aria-label="Main" className="container-site flex h-20 items-center justify-between">
+      <nav aria-label="Main" className="container-site flex h-16 items-center justify-between md:h-20">
         <Logo />
-        <ul className="flex items-center gap-12">
+        <MenuButton open={open} onClick={() => setOpen((o) => !o)} />
+        <ul className="hidden items-center gap-12 md:flex">
           {links.map((l) => (
             <li key={l.to}>
               <NavLink
@@ -63,6 +86,17 @@ export function Nav({ overHero = false }: { overHero?: boolean }) {
           ))}
         </ul>
       </nav>
+      {open && (
+        <ul className="container-site border-t border-line bg-page pb-4 shadow-[0_12px_24px_rgba(0,0,0,0.08)] md:hidden">
+          {links.map((l) => (
+            <li key={l.to}>
+              <NavLink to={l.to} end={l.to === '/'} onClick={() => setOpen(false)} className={({ isActive }) => mobileLinkClass(isActive)}>
+                {l.label}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      )}
     </header>
   )
 }
@@ -72,12 +106,12 @@ export function Footer() {
   return (
     <footer className="bg-ink text-page">
       <div className="container-site py-12">
-        <div className="flex items-start justify-between gap-8">
+        <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between md:gap-8">
           <div>
             <p className="text-lg">7AM Run Club</p>
             <p className="mt-1 text-sm text-page/60">{tagline}</p>
           </div>
-          <nav aria-label="Footer" className="flex items-center gap-7 text-[15px]">
+          <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-7 gap-y-3 text-[15px]">
             {publicLinks.map((l) => (
               <Link key={l.to} to={l.to} className="text-page/80 transition-colors hover:text-page">
                 {l.label}
@@ -116,14 +150,20 @@ export function AdminNav() {
   const navigate = useNavigate()
   const { pathname: path, search } = useLocation()
   const tab = new URLSearchParams(search).get('tab')
+  const [open, setOpen] = useState(false)
+  const logOut = () => {
+    signOut()
+    navigate('/')
+  }
   return (
-    <header className="fixed inset-x-0 top-0 z-50 bg-page/85 backdrop-blur-md">
-      <nav aria-label="Admin" className="container-site flex h-20 items-center justify-between">
+    <header className="fixed inset-x-0 top-0 z-50 bg-page/95 backdrop-blur-md">
+      <nav aria-label="Admin" className="container-site flex h-16 items-center justify-between md:h-20">
         <div className="flex items-center gap-3">
           <Logo />
           <span className="rounded-full border border-line px-2.5 py-0.5 text-[11px] font-normal tracking-[0.15em]">ADMIN</span>
         </div>
-        <ul className="flex items-center gap-12">
+        <MenuButton open={open} onClick={() => setOpen((o) => !o)} />
+        <ul className="hidden items-center gap-12 md:flex">
           {adminTabs.map((t) => {
             const active = t.match(path, tab)
             return (
@@ -142,17 +182,26 @@ export function AdminNav() {
             )
           })}
         </ul>
-        <button
-          type="button"
-          onClick={() => {
-            signOut()
-            navigate('/')
-          }}
-          className="text-[15px] text-muted transition-colors hover:text-ink"
-        >
+        <button type="button" onClick={logOut} className="hidden text-[15px] text-muted transition-colors hover:text-ink md:block">
           Log out
         </button>
       </nav>
+      {open && (
+        <ul className="container-site border-t border-line bg-page pb-4 shadow-[0_12px_24px_rgba(0,0,0,0.08)] md:hidden">
+          {adminTabs.map((t) => (
+            <li key={t.label}>
+              <Link to={t.to} onClick={() => setOpen(false)} className={mobileLinkClass(t.match(path, tab))}>
+                {t.label}
+              </Link>
+            </li>
+          ))}
+          <li>
+            <button type="button" onClick={logOut} className={cx(mobileLinkClass(false), 'w-full text-left')}>
+              Log out
+            </button>
+          </li>
+        </ul>
+      )}
     </header>
   )
 }

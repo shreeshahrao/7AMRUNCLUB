@@ -77,10 +77,10 @@ function ConfirmDelete({ src, what, onYes, onNo }: { src: string; what: string; 
 
 function Panel({ title, where, action, children }: { title: string; where: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <div className="rounded-2xl bg-page p-10">
-      <div className="flex items-end justify-between gap-6">
+    <div className="rounded-2xl bg-page p-5 md:p-10">
+      <div className="flex flex-col items-start gap-4 md:flex-row md:items-end md:justify-between md:gap-6">
         <div>
-          <h2 className="text-[32px] font-light leading-tight">{title}</h2>
+          <h2 className="text-[26px] font-light leading-tight md:text-[32px]">{title}</h2>
           <p className="mt-1 text-sm text-muted">{where}</p>
         </div>
         {action}
@@ -327,7 +327,7 @@ function SlotManager({ slot }: { slot: Slot }) {
           <p className="mt-6 text-xs text-faint">
             {photos.length} photo{photos.length === 1 ? '' : 's'} · shown in this order · edit a caption or focus, then Save
           </p>
-          <div className="mt-4 grid grid-cols-3 gap-5">
+          <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {photos.map((p, i) => (
               <PhotoCard
                 key={p.id}
@@ -416,8 +416,8 @@ function EventEditor({
   }
 
   return (
-    <div className="mt-6 grid grid-cols-12 gap-6 rounded-xl border border-ink p-6">
-      <div className="col-span-4">
+    <div className="mt-6 grid grid-cols-12 gap-6 rounded-xl border border-ink p-4 md:p-6">
+      <div className="col-span-12 md:col-span-4">
         <button
           type="button"
           onClick={() => file.current?.click()}
@@ -454,12 +454,12 @@ function EventEditor({
           />
         )}
       </div>
-      <div className="col-span-8 grid grid-cols-6 gap-4">
-        <TextField className="col-span-1" label="Batch" inputMode="numeric" value={f.batch} onChange={(e) => setF({ ...f, batch: e.target.value.replace(/\D/g, '') })} />
-        <TextField className="col-span-5" label="Title" maxLength={80} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
-        <TextField className="col-span-2" label="Date" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
-        <TextField className="col-span-2" label="Runners" inputMode="numeric" value={f.runners} onChange={(e) => setF({ ...f, runners: e.target.value.replace(/\D/g, '') })} />
-        <div className="col-span-2">
+      <div className="col-span-12 grid grid-cols-6 gap-4 md:col-span-8">
+        <TextField className="col-span-2 md:col-span-1" label="Batch" inputMode="numeric" value={f.batch} onChange={(e) => setF({ ...f, batch: e.target.value.replace(/\D/g, '') })} />
+        <TextField className="col-span-4 md:col-span-5" label="Title" maxLength={80} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+        <TextField className="col-span-3 md:col-span-2" label="Date" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
+        <TextField className="col-span-3 md:col-span-2" label="Runners" inputMode="numeric" value={f.runners} onChange={(e) => setF({ ...f, runners: e.target.value.replace(/\D/g, '') })} />
+        <div className="col-span-6 md:col-span-2">
           <p className="mb-2 text-sm">Distances</p>
           <div className="flex h-14 items-center gap-4">
             {(['five', 'three'] as const).map((k) => (
@@ -470,7 +470,7 @@ function EventEditor({
             ))}
           </div>
         </div>
-        <div className="col-span-6 flex items-center gap-3">
+        <div className="col-span-6 flex flex-wrap items-center gap-3">
           <Button onClick={save} disabled={busy}>
             {busy ? 'Saving…' : existing ? 'Save changes' : 'Add event'}
           </Button>
@@ -545,7 +545,7 @@ function PreviousEventsManager() {
                 }}
               />
             ) : (
-              <div key={e.id} className="flex items-center gap-6 py-4">
+              <div key={e.id} className="flex flex-wrap items-center gap-x-6 gap-y-3 py-4">
                 <img src={e.cover} alt="" className="aspect-[4/3] w-28 rounded-lg object-cover" />
                 <span className="w-12 font-display text-2xl font-semibold text-numeral">{batchLabel(e.batch)}</span>
                 <div className="flex-1">

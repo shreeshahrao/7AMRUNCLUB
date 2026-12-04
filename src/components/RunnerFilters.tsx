@@ -38,7 +38,8 @@ export function matches(f: RunnerFilter, r: { age: number | null; gender: Gender
   return ageOk && genderOk && firstOk
 }
 
-const selectClass = 'h-12 cursor-pointer rounded-lg bg-band px-4 text-sm font-normal outline-none focus:ring-2 focus:ring-ink/60'
+const selectClass =
+  'h-12 w-full cursor-pointer rounded-lg bg-band px-4 text-sm font-normal outline-none focus:ring-2 focus:ring-ink/60 sm:w-auto'
 
 export function RunnerFilterBar({ value, onChange }: { value: RunnerFilter; onChange: (f: RunnerFilter) => void }) {
   const active = value.age !== 'all' || value.gender !== 'all' || value.firstRun !== 'all'

@@ -1,5 +1,6 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router'
 import { Footer, Nav } from '../components/SiteChrome'
 import { FormBanner, PhoneField, TextField } from '../components/forms'
 import { Button, ButtonLink, Chip, PageHeaderBand, PhotoVeil, cx } from '../components/ui'
@@ -131,14 +132,14 @@ function CommunityLinks() {
 function StayTuned() {
   return (
     <div className="grid grid-cols-12 overflow-hidden rounded-2xl border border-line bg-page shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
-      <div className="relative col-span-5 bg-band">
-        <img src={stayTunedCover} alt="The 7AM Run Club crew" className="h-full min-h-[440px] w-full object-cover" />
+      <div className="relative col-span-12 bg-band md:col-span-5">
+        <img src={stayTunedCover} alt="The 7AM Run Club crew" className="h-full min-h-[240px] w-full object-cover md:min-h-[440px]" />
         <PhotoVeil />
       </div>
-      <div className="col-span-7 flex flex-col p-10">
+      <div className="col-span-12 flex flex-col p-6 md:col-span-7 md:p-10">
         <p className="font-display text-[28px] font-semibold leading-tight">Stay Tuned for Upcoming Events</p>
         <p className="mt-2 text-[15px] text-muted">The next run will be announced here soon. Every run starts at 7.</p>
-        <div className="mt-8 flex items-center justify-between rounded-lg bg-band px-5 py-4">
+        <div className="mt-8 flex flex-col gap-1 rounded-lg bg-band px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="font-display text-[15px] font-semibold">Registrations open when the run is posted</p>
           <p className="text-xs uppercase tracking-[0.12em] text-faint">Coming soon</p>
         </div>
@@ -172,7 +173,11 @@ function RegistrationForm({ event }: { event: EventSummary }) {
   const session = useSession()
   const startsAt = useMemo(() => new Date(`${event.date}T${event.startTime}:00`), [event.date, event.startTime])
   const countdown = useCountdown(startsAt)
-  const upiLink = `upi://pay?pa=${payment.upiId}&pn=${encodeURIComponent(payment.payee)}&am=${event.feeInr}&cu=INR`
+  // The UPI ID the admin entered for this run, else the club's default.
+  const upiId = event.upiId?.trim() || payment.upiId
+  // A ₹0 run is free: no Pay step and no payment screenshot.
+  const free = event.feeInr === 0
+  const upiLink = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(payment.payee)}&am=${event.feeInr}&cu=INR`
   const when = `${formatDay(event.date)} · ${formatTime(event.startTime)} · ${event.meetingPoint}`
   const [name, setName] = useState(session?.name ?? '')
   const [phone, setPhone] = useState(session?.phone ?? '')
@@ -189,24 +194,30 @@ function RegistrationForm({ event }: { event: EventSummary }) {
   const spotsLeft = event.maxRunners ? Math.max(0, event.maxRunners - event.registered - (done && !already ? 1 : 0)) : null
 
   // An admin can invite this runner (Admin → Event → Invite runners): it lets them in
-  // while the run is closed or full, and is found on their account — there's no link.
+  // while the run is closed or full. It's applied only when they arrive from the
+  // "You're invited" bar's Register now (?invite=<id>), and must still be theirs,
+  // unused and for this run — the id alone grants nothing.
+  const requested = useSearchParams()[0].get('invite')
   const [inviteId, setInviteId] = useState<string | null>(null)
-  const [invite, setInvite] = useState<'checking' | 'valid' | 'none' | 'used'>('checking')
+  const [invite, setInvite] = useState<'checking' | 'valid' | 'none' | 'used'>(requested ? 'checking' : 'none')
   useEffect(() => {
-    if (!session || !event.id) return setInvite('none')
+    if (!requested || !session || !event.id) return setInvite('none')
     let live = true
     fetchMyInvites(session.uid).then((mine) => {
       if (!live) return
-      const found = mine.find((i) => i.eventId === event.id)
+      const found = mine.find((i) => i.id === requested && i.eventId === event.id)
       setInviteId(found?.id ?? null)
       setInvite(found ? 'valid' : 'none')
     })
     return () => {
       live = false
     }
-  }, [session, event.id])
+  }, [requested, session, event.id])
+  // The page re-checks the run every 30s; refusedAsClosed covers an admin closing it (or it
+  // filling up) in between, when Register Now comes back refused.
+  const [refusedAsClosed, setRefusedAsClosed] = useState(false)
   const full = event.maxRunners !== null && event.registered >= event.maxRunners
-  const closed = event.registrationOpen === false || full
+  const closed = event.registrationOpen === false || full || refusedAsClosed
   const locked = closed && invite !== 'valid' && !done
 
   const errors = {
@@ -215,7 +226,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
     distance: !distance ? 'Choose 5 KM or 3 KM' : '',
     emergency:
       emergency.length !== 10 ? 'Enter a 10-digit emergency contact' : emergency === phone ? "Emergency contact can't be your own number" : '',
-    proof: !proof ? 'Upload your payment screenshot' : '',
+    proof: !free && !proof ? 'Upload your payment screenshot' : '',
     ranBefore: ranBefore === null ? 'Tell us if you have run with us before' : '',
   }
   const show = (k: keyof typeof errors) => (submitted ? errors[k] : '')
@@ -224,7 +235,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
     e.preventDefault()
     setSubmitted(true)
     setBanner('')
-    if (Object.values(errors).some(Boolean) || !agreed || !proof || !distance || ranBefore === null || !session || !event.id) return
+    if (Object.values(errors).some(Boolean) || !agreed || (!free && !proof) || !distance || ranBefore === null || !session || !event.id) return
     setBusy(true)
     const res = await submitRegistration({
       eventId: event.id,
@@ -233,7 +244,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
       phone,
       emergency,
       km: distance,
-      proof,
+      proof: free ? null : proof,
       ranBefore,
       inviteId: invite === 'valid' && inviteId ? inviteId : undefined,
     })
@@ -244,12 +255,11 @@ function RegistrationForm({ event }: { event: EventSummary }) {
       return setDone(true)
     }
     if (res.error === 'invite-used') setInvite('used')
+    if (res.error === 'closed') return setRefusedAsClosed(true) // shows the "Registrations closed" screen
     setBanner(
-      res.error === 'closed'
-        ? 'Registrations for this run are closed or it is full.'
-        : res.error === 'invite-used'
-          ? "Your invite for this run has already been used or was removed. Ask the organiser if you think that's wrong."
-          : res.error === 'upload'
+      res.error === 'invite-used'
+        ? "Your invite for this run has already been used or was removed. Ask the organiser if you think that's wrong."
+        : res.error === 'upload'
           ? "Couldn't upload your payment screenshot. Check your internet and try again."
           : "Couldn't register you. Check your internet and try again.",
     )
@@ -260,19 +270,19 @@ function RegistrationForm({ event }: { event: EventSummary }) {
       <Nav />
       <main>
         <PageHeaderBand eyebrow={`${event.title} — Batch ${batchLabel(event.batch)}`} title="Registration" description={tagline} />
-        <section className="bg-band pb-28">
+        <section className="bg-band pb-16 md:pb-28">
           {/* The admin's announcement, exactly as typed (line breaks and emoji kept). */}
           {event.details?.trim() && (
             <div className="container-site mb-6">
-              <div className="rounded-2xl bg-page p-10">
+              <div className="rounded-2xl bg-page p-6 md:p-10">
                 <p className="eyebrow text-faint">About this run</p>
-                <p className="mt-5 max-w-[760px] whitespace-pre-line break-words text-[17px] leading-8">{event.details.trim()}</p>
+                <p className="mt-5 max-w-[760px] whitespace-pre-line break-words text-[16px] leading-7 md:text-[17px] md:leading-8">{event.details.trim()}</p>
               </div>
             </div>
           )}
+          {/* Event + payment beside the form on wide screens; stacked, event first, on phones. */}
           <div className="container-site grid grid-cols-12 items-start gap-6">
-            {/* Left: event + payment */}
-            <aside className="sticky top-24 col-span-5 space-y-6">
+            <aside className="col-span-12 space-y-6 md:sticky md:top-24 md:col-span-5">
               <div className="overflow-hidden rounded-2xl bg-page">
                 <img src={event.cover} alt={`Cover for ${event.title}`} className="aspect-[4/3] w-full object-cover" />
                 <div className="p-6">
@@ -295,46 +305,56 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                 </div>
               </div>
               {/* No point showing how to pay when nobody can register. */}
-              {!locked && <div className="rounded-2xl bg-page p-6">
+              {!locked && free && (
+                <div className="rounded-2xl bg-page p-6">
+                  <p className="eyebrow text-faint">Entry</p>
+                  <p className="mt-3 font-display text-[28px] font-semibold leading-none">Free</p>
+                  <p className="mt-2 text-sm text-faint">Free run · no payment needed</p>
+                </div>
+              )}
+              {!locked && !free && <div className="rounded-2xl bg-page p-6">
                 <StepLabel n={2}>Pay</StepLabel>
-                <div className="flex items-center gap-6">
+                <div className="flex flex-wrap items-center gap-6">
                   <div className="rounded-lg border border-line p-3">
-                    <QRCodeSVG value={upiLink} size={152} fgColor="#2b2b2b" bgColor="#ffffff" />
+                    {/* The QR the admin uploaded for this run; only generated when there isn't one. */}
+                    {event.qrUrl ? (
+                      <img src={event.qrUrl} alt={`Payment QR code for ${upiId}`} className="h-[152px] w-[152px] object-contain" />
+                    ) : (
+                      <QRCodeSVG value={upiLink} size={152} fgColor="#2b2b2b" bgColor="#ffffff" />
+                    )}
                   </div>
                   <div>
                     <p className="text-[15px]">
                       Pay <span className="font-display text-[28px] font-semibold">₹{event.feeInr}</span>
                     </p>
                     <p className="mt-1 text-sm text-faint">Scan with any UPI app</p>
-                    <p className="mt-1 text-sm text-faint">UPI: {payment.upiId}</p>
-                    <a href={upiLink} className="mt-3 inline-block text-sm underline underline-offset-4">
-                      Open in UPI app
-                    </a>
+                    <p className="mt-1 text-sm text-faint">UPI: {upiId}</p>
                   </div>
                 </div>
               </div>}
-              <div className="rounded-2xl bg-page p-6">
+              {/* Beside the form on wide screens; below it on phones (see the end of the grid). */}
+              <div className="hidden rounded-2xl bg-page p-6 md:block">
                 <p className="eyebrow mb-4 text-faint">Stay in the loop</p>
                 <CommunityLinks />
               </div>
             </aside>
 
             {/* Right: form */}
-            <div className="col-span-7 rounded-2xl bg-page p-10">
+            <div className="col-span-12 rounded-2xl bg-page p-6 md:col-span-7 md:p-10">
               {done ? (
                 <div className="animate-rise py-6">
                   <svg width="56" height="56" viewBox="0 0 48 48" fill="none" aria-hidden="true">
                     <circle cx="24" cy="24" r="23" stroke="#2b2b2b" strokeWidth="1.5" />
                     <path d="M15 24.5l6 6 12-13" stroke="#2b2b2b" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
-                  <h2 className="mt-6 text-[36px] font-light leading-tight">
+                  <h2 className="mt-6 text-[28px] font-light leading-tight md:text-[36px]">
                     {already ? "You're already registered for" : "You're registered for"} {event.title}
                   </h2>
                   <p className="mt-3 text-[15px] text-muted">{already ? when : `${distance} KM · ${when}`}</p>
                   <div className="mt-5">
-                    <Chip>Payment under review</Chip>
+                    <Chip>{free ? 'Free run · no payment needed' : 'Payment under review'}</Chip>
                   </div>
-                  <div className="mt-10 flex gap-3">
+                  <div className="mt-10 flex flex-wrap gap-3">
                     <ButtonLink to="/profile" arrow>
                       Go to my profile
                     </ButtonLink>
@@ -348,7 +368,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
               ) : locked ? (
                 <div className="animate-rise py-6">
                   <p className="eyebrow text-faint">{full ? 'Run full' : 'Registrations closed'}</p>
-                  <h2 className="mt-4 text-[36px] font-light leading-tight">
+                  <h2 className="mt-4 text-[28px] font-light leading-tight md:text-[36px]">
                     {full ? `${event.title} is full` : `Registrations for ${event.title} are closed`}
                   </h2>
                   <p className="mt-3 max-w-[460px] text-[15px] leading-6 text-muted">
@@ -369,7 +389,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                     </p>
                   )}
                   <StepLabel n={1}>Your details</StepLabel>
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-5">
+                  <div className="grid grid-cols-1 gap-x-4 gap-y-5 sm:grid-cols-2">
                     <TextField label="Full name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} error={show('name')} />
                     <PhoneField label="Phone number" value={phone} onChange={setPhone} error={show('phone')} />
                     <div>
@@ -402,14 +422,16 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                     <PhoneField label="Emergency contact number" value={emergency} onChange={setEmergency} error={show('emergency')} />
                   </div>
 
-                  <div className="mt-10">
-                    <StepLabel n={3}>Payment proof</StepLabel>
-                    <ProofUpload file={proof} onFile={setProof} error={show('proof')} />
-                  </div>
+                  {!free && (
+                    <div className="mt-10">
+                      <StepLabel n={3}>Payment proof</StepLabel>
+                      <ProofUpload file={proof} onFile={setProof} error={show('proof')} />
+                    </div>
+                  )}
 
                   <div className="mt-8">
                     <p className="mb-3 text-sm font-normal">Have you run with 7 AM RUN CLUB before?</p>
-                    <div role="radiogroup" aria-label="Have you run with 7 AM RUN CLUB before?" className="grid grid-cols-2 gap-3">
+                    <div role="radiogroup" aria-label="Have you run with 7 AM RUN CLUB before?" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       {[
                         { value: true, label: 'Yes' },
                         { value: false, label: 'No, excited to run for the first time' },
@@ -451,6 +473,10 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                   </div>
                 </form>
               )}
+            </div>
+            <div className="col-span-12 rounded-2xl bg-page p-6 md:hidden">
+              <p className="eyebrow mb-4 text-faint">Stay in the loop</p>
+              <CommunityLinks />
             </div>
           </div>
         </section>
