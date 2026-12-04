@@ -157,6 +157,26 @@ export default function AdminAnalytics() {
                       rows={data.sources.map((s) => ({ label: s.source === 'Direct' ? 'Direct / shared link' : s.source, value: s.visitors, extra: 'visitors' }))}
                     />
                   </div>
+
+                  {/* Approximate, from each visitor's internet connection (city · state · country). */}
+                  <div className="mt-6">
+                    <RankList
+                      title="Where visitors are"
+                      rows={(data.locations ?? []).map((l) => ({
+                        label:
+                          [l.city, l.region !== l.city ? l.region : null, l.country && l.country !== 'India' ? l.country : null].filter(Boolean).join(', ') ||
+                          l.country ||
+                          'Unknown',
+                        value: l.visitors,
+                        extra: 'visitors',
+                      }))}
+                    />
+                    <p className="mt-2 text-xs text-faint">
+                      Approximate: on mobile data a visitor may show up in their network's nearest big city.
+                      {data.located_visitors !== undefined && data.visitors > data.located_visitors &&
+                        ` ${data.visitors - data.located_visitors} of ${data.visitors} visitors have no location (earlier visits, or the lookup was blocked).`}
+                    </p>
+                  </div>
                 </>
               )}
             </div>

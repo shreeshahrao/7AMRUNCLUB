@@ -39,6 +39,46 @@ function source(): string | null {
   }
 }
 
+const GEO_KEY = '7am-visit-geo'
+type Geo = { city: string | null; region: string | null; country: string | null }
+const NO_GEO: Geo = { city: null, region: null, country: null }
+let geoRequest: Promise<Geo> | null = null
+
+/**
+ * The visitor's approximate city / state / country, from the free GeoJS service (the browser
+ * asks for its own location). Once per visit; only the three names are kept — not the IP
+ * address or coordinates GeoJS also returns. Any failure (blocked, offline, slow) → unknown.
+ */
+function visitGeo(): Promise<Geo> {
+  try {
+    const kept = sessionStorage.getItem(GEO_KEY)
+    if (kept) return Promise.resolve(JSON.parse(kept) as Geo)
+  } catch {
+    // storage blocked: just ask again
+  }
+  geoRequest ??= (async () => {
+    try {
+      const ctrl = new AbortController()
+      const timer = window.setTimeout(() => ctrl.abort(), 3000)
+      const res = await fetch('https://get.geojs.io/v1/ip/geo.json', { signal: ctrl.signal })
+      window.clearTimeout(timer)
+      if (!res.ok) return NO_GEO
+      const d = (await res.json()) as Record<string, unknown>
+      const name = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : null)
+      const geo: Geo = { city: name(d.city), region: name(d.region), country: name(d.country) }
+      try {
+        sessionStorage.setItem(GEO_KEY, JSON.stringify(geo))
+      } catch {
+        // fine: it's only a cache
+      }
+      return geo
+    } catch {
+      return NO_GEO
+    }
+  })()
+  return geoRequest
+}
+
 const isLocal = () => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || location.hostname.endsWith('.local')
 
 let last = { path: '', at: 0 }
@@ -50,14 +90,16 @@ export function trackPageView(path: string, isAdmin: boolean) {
   const now = Date.now()
   if (last.path === path && now - last.at < 5000) return
   last = { path, at: now }
-  try {
-    void supabase
-      .from('page_views')
-      .insert({ visitor_id: visitorId(), path: path.slice(0, 200), referrer_host: source(), device: device() })
-      .then(() => {})
-  } catch {
-    // never let counting a visit break the page
-  }
+  // Read these now (the page may change while the location lookup is in flight).
+  const row = { visitor_id: visitorId(), path: path.slice(0, 200), referrer_host: source(), device: device() }
+  void visitGeo()
+    .then(async (geo) => {
+      if (!geo.country) return supabase.from('page_views').insert(row)
+      const { error } = await supabase.from('page_views').insert({ ...row, ...geo })
+      // Before the location migration the columns don't exist: still count the visit.
+      if (error) await supabase.from('page_views').insert(row)
+    })
+    .catch(() => {}) // never let counting a visit break the page
 }
 
 export interface AnalyticsSummary {
@@ -71,6 +113,9 @@ export interface AnalyticsSummary {
   pages: { path: string; views: number; visitors: number }[]
   devices: { device: 'mobile' | 'tablet' | 'desktop'; visitors: number }[]
   sources: { source: string; visitors: number }[]
+  /** Missing until the location migration (20261205130000) has been run. */
+  locations?: { city: string | null; region: string | null; country: string | null; visitors: number }[]
+  located_visitors?: number
 }
 
 /** Admins only (the database refuses everyone else). null if it couldn't be loaded. */
