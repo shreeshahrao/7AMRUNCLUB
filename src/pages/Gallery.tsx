@@ -88,7 +88,13 @@ function GalleryCarousel({ photos, onOpen }: { photos: Photo[]; onOpen: (i: numb
         <ArrowButton dir="prev" onClick={() => setActive((active - 1 + n) % n)} className="absolute left-5 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100" />
         <ArrowButton dir="next" onClick={() => setActive((active + 1) % n)} className="absolute right-5 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100" />
       </div>
-      <div ref={strip} className="mt-4 flex gap-2 overflow-x-auto pb-1">
+      {/* The active thumb's outline sits 4px outside it, so pad the strip so its scroll box
+          doesn't clip it (the negative margin keeps the thumbs lined up with the photo). Phones
+          hide the scrollbar (the strip still swipes); computers keep it for mouse users. */}
+      <div
+        ref={strip}
+        className="-mx-1.5 mt-3 flex gap-2 overflow-x-auto p-1.5 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden"
+      >
         {photos.map((p, i) => (
           <button
             key={`${i}-${p.src}`}
