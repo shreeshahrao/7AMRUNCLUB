@@ -316,6 +316,13 @@ function EventTab() {
   const [deleteError, setDeleteError] = useState('')
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState('')
+  // The ✓ confirmation (published / draft saved / deleted) clears itself after 10 seconds;
+  // a newer one restarts the clock.
+  useEffect(() => {
+    if (!saved) return
+    const id = window.setTimeout(() => setSaved(''), 10_000)
+    return () => window.clearTimeout(id)
+  }, [saved])
   const [error, setError] = useState('')
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
   const registered = events?.find((e) => e.id === eventId)?.registered ?? 0

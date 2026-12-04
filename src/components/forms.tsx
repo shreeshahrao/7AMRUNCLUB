@@ -4,8 +4,8 @@ import { cx } from './ui'
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null
   return (
-    <p id={id} role="alert" className="mt-2 flex animate-rise items-center gap-2 text-[13px] font-normal text-ink [animation-duration:150ms]">
-      <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-ink text-[9px] leading-none">!</span>
+    <p id={id} role="alert" className="mt-2 flex animate-rise items-center gap-2 text-[13px] font-medium text-[#dc2626] [animation-duration:150ms]">
+      <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-[#dc2626] text-[9px] leading-none">!</span>
       {message}
     </p>
   )
@@ -30,7 +30,7 @@ export function TextField({
         id={id}
         aria-invalid={!!error}
         aria-describedby={error ? `${id}-err` : undefined}
-        className={cx(inputClass, error && 'shadow-[inset_2px_0_0_#2b2b2b]')}
+        className={cx(inputClass, error && 'ring-2 ring-[#dc2626]')}
         {...rest}
       />
       <FieldError id={`${id}-err`} message={error} />
@@ -58,7 +58,7 @@ export function SelectField({
           id={id}
           aria-invalid={!!error}
           aria-describedby={error ? `${id}-err` : undefined}
-          className={cx(inputClass, 'cursor-pointer appearance-none pr-12', !rest.value && 'text-faint', error && 'shadow-[inset_2px_0_0_#2b2b2b]')}
+          className={cx(inputClass, 'cursor-pointer appearance-none pr-12', !rest.value && 'text-faint', error && 'ring-2 ring-[#dc2626]')}
           {...rest}
         >
           {placeholder && (
@@ -105,7 +105,7 @@ export function PhoneField({
       <div
         className={cx(
           'flex h-14 items-center rounded-lg bg-band transition-[box-shadow,background-color] duration-150 hover:bg-pill focus-within:ring-2 focus-within:ring-ink/60',
-          error && 'shadow-[inset_2px_0_0_#2b2b2b]',
+          error && 'ring-2 ring-[#dc2626]',
         )}
       >
         <span className="flex h-6 w-16 shrink-0 items-center justify-center border-r border-line font-display font-medium text-muted">
@@ -162,7 +162,7 @@ export function PasswordField({
           aria-invalid={!!error}
           aria-describedby={error ? `${id}-err` : undefined}
           onKeyUp={(e) => setCaps(e.getModifierState('CapsLock'))}
-          className={cx(inputClass, 'pr-14', error && 'shadow-[inset_2px_0_0_#2b2b2b]')}
+          className={cx(inputClass, 'pr-14', error && 'ring-2 ring-[#dc2626]')}
           {...rest}
         />
         <button
@@ -213,7 +213,7 @@ function StrengthBar({ password }: { password: string }) {
 
 export function FormBanner({ children }: { children: ReactNode }) {
   return (
-    <div role="alert" className="mb-4 rounded-lg bg-band px-4 py-3 text-sm font-normal shadow-[inset_2px_0_0_#2b2b2b]">
+    <div role="alert" className="mb-4 rounded-lg bg-[#fef2f2] px-4 py-3 text-sm font-normal text-[#b91c1c] shadow-[inset_3px_0_0_#dc2626]">
       {children}
     </div>
   )

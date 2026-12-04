@@ -95,10 +95,11 @@ function ProofUpload({ file, onFile, error }: { file: File | null; onFile: (f: F
           }}
           onDragLeave={() => setDrag(false)}
           onDrop={onDrop}
+          data-error={error ? '' : undefined}
           className={cx(
             'flex h-28 w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed text-sm transition-colors',
             drag ? 'border-ink bg-band' : 'border-faint hover:border-ink',
-            error && 'border-ink',
+            error && 'border-2 border-solid border-[#dc2626]',
           )}
         >
           <span>↑ Drag your payment screenshot here, or browse</span>
@@ -106,7 +107,7 @@ function ProofUpload({ file, onFile, error }: { file: File | null; onFile: (f: F
         </button>
       )}
       {(error || tooBig) && (
-        <p role="alert" className="mt-2 text-[13px] font-normal">
+        <p role="alert" className="mt-2 text-[13px] font-medium text-[#dc2626]">
           ! {tooBig ? 'That file is over 5 MB. Choose a smaller screenshot.' : error}
         </p>
       )}
@@ -243,12 +244,29 @@ function RegistrationForm({ event }: { event: EventSummary }) {
     ranBefore: ranBefore === null ? 'Tell us if you have run with us before' : '',
   }
   const show = (k: keyof typeof errors) => (submitted ? errors[k] : '')
+  // Named in the banner, so the runner knows exactly what's left.
+  const LABELS: Record<keyof typeof errors, string> = {
+    name: 'Full name',
+    phone: 'Phone number',
+    distance: 'Distance',
+    emergency: 'Emergency contact',
+    proof: 'Payment screenshot',
+    ranBefore: 'Run with us before?',
+  }
+  const missing = submitted ? (Object.keys(errors) as (keyof typeof errors)[]).filter((k) => errors[k]).map((k) => LABELS[k]) : []
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setSubmitted(true)
     setBanner('')
-    if (Object.values(errors).some(Boolean) || !agreed || (!free && !proof) || !distance || ranBefore === null || !session || !event.id) return
+    if (Object.values(errors).some(Boolean)) {
+      // Bring the first problem into view; on a phone it's often far above the button.
+      requestAnimationFrame(() =>
+        document.querySelector('[aria-invalid="true"], [data-error]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+      )
+      return
+    }
+    if (!distance || ranBefore === null || !session || !event.id) return
     setBusy(true)
     const res = await submitRegistration({
       eventId: event.id,
@@ -404,7 +422,12 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                     <PhoneField label="Phone number" value={phone} onChange={setPhone} error={show('phone')} />
                     <div>
                       <p className="mb-2 text-sm font-normal">Distance</p>
-                      <div role="radiogroup" aria-label="Distance" className="relative grid h-14 grid-cols-2 rounded-lg bg-band p-1">
+                      <div
+                        role="radiogroup"
+                        aria-label="Distance"
+                        data-error={show('distance') ? '' : undefined}
+                        className={cx('relative grid h-14 grid-cols-2 rounded-lg bg-band p-1', show('distance') && 'ring-2 ring-[#dc2626]')}
+                      >
                         <span
                           aria-hidden="true"
                           className={cx(
@@ -427,7 +450,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                           </button>
                         ))}
                       </div>
-                      {show('distance') && <p className="mt-2 text-[13px] font-normal">! {show('distance')}</p>}
+                      {show('distance') && <p role="alert" className="mt-2 text-[13px] font-medium text-[#dc2626]">! {show('distance')}</p>}
                     </div>
                     <PhoneField label="Emergency contact number" value={emergency} onChange={setEmergency} error={show('emergency')} />
                   </div>
@@ -441,7 +464,12 @@ function RegistrationForm({ event }: { event: EventSummary }) {
 
                   <div className="mt-8">
                     <p className="mb-3 text-sm font-normal">Have you run with 7 AM RUN CLUB before?</p>
-                    <div role="radiogroup" aria-label="Have you run with 7 AM RUN CLUB before?" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div
+                      role="radiogroup"
+                      aria-label="Have you run with 7 AM RUN CLUB before?"
+                      data-error={show('ranBefore') ? '' : undefined}
+                      className={cx('grid grid-cols-1 gap-3 rounded-lg sm:grid-cols-2', show('ranBefore') && 'ring-2 ring-[#dc2626] ring-offset-4')}
+                    >
                       {[
                         { value: true, label: 'Yes' },
                         { value: false, label: 'No, excited to run for the first time' },
@@ -461,21 +489,31 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                         </button>
                       ))}
                     </div>
-                    {show('ranBefore') && <p className="mt-2 text-[13px] font-normal">! {show('ranBefore')}</p>}
+                    {show('ranBefore') && <p role="alert" className="mt-2 text-[13px] font-medium text-[#dc2626]">! {show('ranBefore')}</p>}
                   </div>
 
                   <label className="mt-8 flex cursor-pointer items-start gap-3 text-sm leading-relaxed text-muted">
-                    <input
-                      type="checkbox"
-                      checked={agreed}
-                      onChange={(e) => setAgreed(e.target.checked)}
-                      className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer appearance-none rounded border-[1.5px] border-ink bg-page bg-center bg-no-repeat checked:bg-ink checked:bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><path d=%22M4 8.5l2.5 2.5L12 5.5%22 stroke=%22white%22 stroke-width=%221.8%22 fill=%22none%22 stroke-linecap=%22round%22/></svg>')]"
-                    />
+                    {/* The tick is drawn over the box: Tailwind couldn't build the old data-URL background, so it never showed. */}
+                    <span className="relative mt-0.5 flex h-5 w-5 shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={agreed}
+                        onChange={(e) => setAgreed(e.target.checked)}
+                        className="peer h-5 w-5 cursor-pointer appearance-none rounded border-[1.5px] border-ink bg-page checked:bg-ink"
+                      />
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 16 16"
+                        className="pointer-events-none absolute inset-0 m-auto h-4 w-4 opacity-0 peer-checked:opacity-100"
+                      >
+                        <path d="M4 8.5l2.5 2.5L12 5.5" stroke="white" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </span>
                     <span>{WAIVER}</span>
                   </label>
 
                   <div className="mt-8">
-                    {submitted && Object.values(errors).some(Boolean) && <FormBanner>Fix the highlighted fields to finish registering.</FormBanner>}
+                    {missing.length > 0 && <FormBanner>Fix the fields highlighted in red to finish registering: {missing.join(', ')}.</FormBanner>}
                     {banner && <FormBanner>{banner}</FormBanner>}
                     <Button type="submit" arrow={!busy} disabled={!agreed || busy} className="w-full">
                       {busy ? 'Registering…' : 'Register Now'}
