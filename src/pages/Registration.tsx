@@ -313,16 +313,44 @@ function RegistrationForm({ event }: { event: EventSummary }) {
   const free = event.feeInr === 0
   const upiLink = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(payment.payee)}&am=${event.feeInr}&cu=INR`
   const when = `${formatDay(event.date)} · ${formatTime(event.startTime)} · ${event.meetingPoint}`
-  const [name, setName] = useState(session?.name ?? '')
-  const [phone, setPhone] = useState(session?.phone ?? '')
-  const [distance, setDistance] = useState<Distance | null>(event.distances.length === 1 ? event.distances[0] : null)
-  const [emergency, setEmergency] = useState('')
+  // What they've typed is kept for this tab (sessionStorage), so a refresh mid-form refills it.
+  // The payment screenshot can't be kept: a browser never restores a chosen file.
+  const draftKey = `7am-register-draft:${event.id ?? 'run'}`
+  const [draft] = useState<Partial<{ name: string; phone: string; distance: Distance; emergency: string; agreed: boolean; ranBefore: boolean }>>(() => {
+    try {
+      return JSON.parse(sessionStorage.getItem(draftKey) ?? '{}')
+    } catch {
+      return {}
+    }
+  })
+  const [name, setName] = useState(draft.name ?? session?.name ?? '')
+  const [phone, setPhone] = useState(draft.phone ?? session?.phone ?? '')
+  const [distance, setDistance] = useState<Distance | null>(
+    draft.distance && event.distances.includes(draft.distance) ? draft.distance : event.distances.length === 1 ? event.distances[0] : null,
+  )
+  const [emergency, setEmergency] = useState(draft.emergency ?? '')
   const [proof, setProof] = useState<File | null>(null)
-  const [agreed, setAgreed] = useState(false)
-  const [ranBefore, setRanBefore] = useState<boolean | null>(null) // "Have you run with 7 AM RUN CLUB before?"
+  const [agreed, setAgreed] = useState(draft.agreed ?? false)
+  const [ranBefore, setRanBefore] = useState<boolean | null>(draft.ranBefore ?? null) // "Have you run with 7 AM RUN CLUB before?"
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify({ name, phone, distance, emergency, agreed, ranBefore }))
+    } catch {
+      // storage blocked: the form just won't survive a refresh
+    }
+  }, [draftKey, name, phone, distance, emergency, agreed, ranBefore])
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
+  // Registered (here or before): nothing left to refill.
+  useEffect(() => {
+    if (!done) return
+    try {
+      sessionStorage.removeItem(draftKey)
+    } catch {
+      // storage blocked
+    }
+  }, [done, draftKey])
   const [already, setAlready] = useState(false)
   // Their registration for this run, if any: undefined while looking it up. Coming back to
   // Register after registering shows "You're registered" and its status, not the form again.

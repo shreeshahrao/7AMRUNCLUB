@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { CompleteProfileGate } from './components/GoogleAuth'
 import Gallery from './pages/Gallery'
 import Home from './pages/Home'
@@ -31,13 +31,48 @@ function ScrollToTop() {
   return null
 }
 
+// Was this page load the visitor pressing Refresh (not a link, back/forward, or the return
+// from Google sign-in)? Checked once, for the first page of the load.
+const loadedByRefresh = (() => {
+  try {
+    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+    return nav?.type === 'reload'
+  } catch {
+    return false
+  }
+})()
+let refreshHandled = false
+
+/**
+ * Refreshing takes visitors and runners (signed in or not) back to Home; admins stay on the
+ * page they refreshed. Register is the exception: a runner refreshing mid-form (or on their
+ * invite, ?invite=…) stays there and the form refills itself. Waits for sign-in to know who's
+ * an admin; runs once per page load.
+ */
+const STAYS_ON_REFRESH = ['/', '/register']
+function RefreshGoesHome() {
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const ready = useAuthReady()
+  const isAdmin = useSession()?.role === 'admin'
+  useEffect(() => {
+    if (!loadedByRefresh || refreshHandled || !ready) return
+    refreshHandled = true
+    if (!isAdmin && !STAYS_ON_REFRESH.includes(pathname)) navigate('/', { replace: true })
+  }, [ready, isAdmin, pathname, navigate])
+  return null
+}
+
 /** One page view per page opened, for Admin → Analytics. Waits for sign-in so admins aren't counted. */
 function PageViewTracker() {
   const { pathname } = useLocation()
   const ready = useAuthReady()
   const isAdmin = useSession()?.role === 'admin'
   useEffect(() => {
-    if (ready) trackPageView(pathname, isAdmin)
+    if (!ready) return
+    // A refreshed page that RefreshGoesHome is about to leave for Home counts as Home only.
+    if (loadedByRefresh && !isAdmin && !STAYS_ON_REFRESH.includes(pathname) && !refreshHandled) return
+    trackPageView(pathname, isAdmin)
   }, [pathname, ready, isAdmin])
   return null
 }
@@ -70,7 +105,9 @@ export default function App() {
   return (
     <BrowserRouter>
       <ScrollToTop />
+      {/* Order matters: the tracker must see a refreshed page before RefreshGoesHome leaves it. */}
       <PageViewTracker />
+      <RefreshGoesHome />
       <CompleteProfileGate />
       <Routes>
         <Route path="/" element={<Home />} />
