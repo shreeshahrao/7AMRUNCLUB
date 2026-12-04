@@ -1,10 +1,11 @@
 import { useEffect, useState, type CSSProperties } from 'react'
+import { Link } from 'react-router'
 import { InviteBanner } from '../components/InviteBanner'
 import { Footer, Nav } from '../components/SiteChrome'
 import { ButtonLink, Chip, PhotoVeil, Reveal, SectionHeader, cx } from '../components/ui'
 import {
-  batchLabel,
   formatDay,
+  mapLink,
   formatLongDate,
   instagramUrl,
   whatsappCommunityUrl,
@@ -22,7 +23,7 @@ type Upcoming = EventSummary | null | undefined
 
 const startsAt = (e: EventSummary) => new Date(`${e.date}T${e.startTime}:00`)
 /** Open for registration: the admin's switch is on and there's room left. */
-const isOpen = (e: EventSummary) => e.registrationOpen !== false && !(e.maxRunners !== null && e.registered >= e.maxRunners)
+const isOpen = (e: EventSummary) => e.registrationOpen !== false && !e.full
 const formatTime = (hhmm: string) =>
   new Date(`2000-01-01T${hhmm}:00`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 
@@ -243,13 +244,8 @@ function PreviousEventCard({ event, index }: { event: EventSummary; index: numbe
           />
           <PhotoVeil />
         </div>
-        <span className="pointer-events-none absolute -bottom-7 right-4 font-display text-[96px] font-semibold leading-none text-numeral md:-bottom-9 md:text-[120px]">
-          {batchLabel(event.batch)}
-        </span>
       </div>
-      <p className="mt-6 text-xs font-normal uppercase tracking-[0.2em] text-faint">
-        Event {batchLabel(event.batch)} · {formatLongDate(event.date)}
-      </p>
+      <p className="mt-6 text-xs font-normal uppercase tracking-[0.2em] text-faint">{formatLongDate(event.date)}</p>
       <h3 className="mt-2 text-2xl font-normal">{event.title}</h3>
       <div className="mt-3 flex items-center gap-2">
         {event.distances.map((d) => (
@@ -278,11 +274,6 @@ function PreviousEvents() {
       </div>
     </section>
   )
-}
-
-function StartsIn({ event }: { event: EventSummary }) {
-  const countdown = useCountdown(startsAt(event))
-  return <p className="text-xs uppercase tracking-[0.12em] text-faint">Starts in {countdown.label}</p>
 }
 
 /** Same card, same type pattern, shown while the admin hasn't posted the next run. */
@@ -331,69 +322,152 @@ function UpcomingEvent({ upcoming }: { upcoming: Upcoming }) {
     )
   }
   if (!upcoming) return <StayTunedCard />
-  const e = upcoming
-  const spotsLeft = e.maxRunners ? Math.max(0, e.maxRunners - e.registered) : null
-  const full = spotsLeft === 0
-  const open = isOpen(e)
   return (
     <section id="upcoming" className="bg-page py-16 md:py-28">
       <div className="container-site">
-        <SectionHeader eyebrow="03 · Upcoming Event" title={`${e.title} — Batch ${batchLabel(e.batch)}`} />
-        <Reveal className="grid grid-cols-12 overflow-hidden rounded-2xl border border-line bg-page shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
-          <div className="relative col-span-12 bg-band md:col-span-5">
-            <img src={e.cover} alt={`${e.title} route`} className="h-full min-h-[240px] w-full object-cover md:min-h-[440px]" />
-            <PhotoVeil />
-          </div>
-          <div className="col-span-12 flex flex-col p-6 md:col-span-7 md:p-10">
-            <p className="font-display text-[28px] font-semibold leading-tight">{formatDay(e.date)}</p>
-            <p className="mt-2 text-[15px] text-muted">
-              {formatTime(e.startTime)} · Meet at {e.meetingPoint}
-            </p>
-            <div className="mt-4 flex items-center gap-2">
-              {e.distances.map((d) => (
-                <Chip key={d}>{d} KM</Chip>
-              ))}
-              <span className="ml-1 font-display text-[15px] font-semibold">{e.feeInr === 0 ? 'Free' : `₹${e.feeInr}`}</span>
-            </div>
-            {/* Highlights appear only if the admin added them to this run. */}
-            {!!e.highlights?.length && (
-              <dl className="mt-8 grid grid-cols-1 gap-4 border-t border-line pt-6 sm:grid-cols-3 sm:gap-6">
-                {e.highlights.map((f) => (
-                  <div key={f.title}>
-                    <dt className="text-[15px] font-normal">{f.title}</dt>
-                    <dd className="mt-1 text-sm text-faint">{f.detail}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-            <div className="mt-8 flex flex-col gap-1 rounded-lg bg-band px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="font-display text-[15px] font-semibold">
-                {open
-                  ? `${e.registered} registered${spotsLeft !== null ? ` · ${spotsLeft} spots left` : ''}`
-                  : full
-                    ? `Run full · ${e.registered} registered`
-                    : 'Registrations closed'}
-              </p>
-              <StartsIn event={e} />
-            </div>
-            <div className="mt-auto flex flex-wrap gap-3 pt-8">
-              {open ? (
-                <ButtonLink to="/register" arrow>
-                  Register Now
-                </ButtonLink>
-              ) : (
-                <ButtonLink to={whatsappCommunityUrl} arrow>
-                  Join WhatsApp Community
-                </ButtonLink>
-              )}
-              <ButtonLink to="#moments" variant="outline">
-                View Moments
-              </ButtonLink>
-            </div>
-          </div>
-        </Reveal>
+        <SectionHeader eyebrow="03 · Upcoming Event" title={upcoming.title} />
+        <NextRunCard e={upcoming} />
       </div>
     </section>
+  )
+}
+
+/**
+ * The published run, styled like Registration's race pass: the cover under a dark fade
+ * with the title and date, beside a dark panel with the details and a live countdown.
+ */
+function NextRunCard({ e }: { e: EventSummary }) {
+  const countdown = useCountdown(startsAt(e))
+  const full = !!e.full
+  const open = isOpen(e)
+  const badge = open
+    ? { text: 'Registrations open', cls: 'bg-page text-ink', dot: 'bg-ink animate-pulse' }
+    : { text: full ? 'Run full' : 'Registrations closed', cls: 'border border-page/30 text-page', dot: 'bg-page/60' }
+  const details = [
+    { label: 'Start', value: formatTime(e.startTime) },
+    { label: 'Distance', value: e.distances.map((d) => `${d} KM`).join(' · ') },
+    { label: 'Registration amount', value: e.feeInr === 0 ? 'Free' : `₹${e.feeInr}` },
+  ]
+
+  return (
+    <Reveal className="grid grid-cols-12 overflow-hidden rounded-2xl bg-ink text-page shadow-[0_12px_40px_rgba(0,0,0,0.18)]">
+      {/* Cover under a dark fade, with the run and its date. */}
+      <div className="relative col-span-12 min-h-[300px] md:col-span-5 md:min-h-[560px]">
+        <img src={e.cover} alt={`${e.title} route`} className="absolute inset-0 h-full w-full object-cover" />
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-ink via-ink/50 to-ink/5" />
+        <div className="relative flex h-full min-h-[300px] flex-col justify-end p-6 md:min-h-[560px] md:p-8">
+          <p className="eyebrow text-page/60">Next run</p>
+          <p className="mt-3 text-[34px] font-light leading-[1.05] md:text-[40px]">{e.title}</p>
+          <p className="mt-5 inline-flex items-center gap-2 self-start rounded-full border border-page/30 bg-ink/30 px-4 py-1.5 font-display text-sm font-semibold tracking-wide backdrop-blur-sm">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="3.5" y="5" width="17" height="15" rx="2" stroke="currentColor" strokeWidth="1.6" />
+              <path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+            {formatDay(e.date)}
+          </p>
+        </div>
+      </div>
+
+      {/* Details panel. */}
+      <div className="relative col-span-12 flex flex-col overflow-hidden p-6 md:col-span-7 md:p-10">
+        {/* Faint club mark, centred behind the details. */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 flex select-none items-center justify-center whitespace-nowrap font-script text-[58px] leading-none text-page/[0.06] sm:text-[96px] md:text-[72px] lg:text-[94px] xl:text-[110px]"
+        >
+          7AM Run Club
+        </span>
+        <div className="relative flex flex-wrap items-center justify-between gap-3">
+          <p className="eyebrow text-page/50">Upcoming event</p>
+          <span className={cx('inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium', badge.cls)}>
+            <span aria-hidden="true" className={cx('h-1.5 w-1.5 rounded-full', badge.dot)} />
+            {badge.text}
+          </span>
+        </div>
+
+        <p className="relative mt-8 font-display text-[36px] font-semibold leading-none md:text-[44px]">{formatDay(e.date)}</p>
+        <p className="relative mt-3 text-[15px] text-page/70">
+          {formatTime(e.startTime)} · Meet at <span className="text-page">{e.meetingPoint}</span>
+        </p>
+        <a
+          href={mapLink(e)}
+          target="_blank"
+          rel="noreferrer"
+          className="relative mt-2 inline-flex items-center gap-1.5 self-start text-sm text-page/80 underline-offset-4 hover:text-page hover:underline"
+        >
+          Directions on Google Maps <span aria-hidden="true">↗</span>
+        </a>
+
+        <div aria-hidden="true" className="relative my-8 border-t border-dashed border-page/25" />
+
+        <dl className="relative grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3">
+          {details.map((d) => (
+            <div key={d.label} className="min-w-0">
+              <dt className="text-[11px] uppercase tracking-[0.18em] text-page/50">{d.label}</dt>
+              <dd className="mt-1.5 break-words font-display text-[17px] font-semibold leading-snug">{d.value}</dd>
+            </div>
+          ))}
+        </dl>
+
+        {/* A nudge while spots are still available. No counts: how many have registered isn't shown. */}
+        {open && (
+          <p className="relative mt-8 inline-flex items-center gap-2 self-start rounded-full bg-page/[0.08] px-4 py-2 text-sm font-medium">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
+            </svg>
+            Limited slots · Register soon
+          </p>
+        )}
+
+        {/* Highlights appear only if the admin added them to this run. */}
+        {!!e.highlights?.length && (
+          <ul className="relative mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            {e.highlights.map((f) => (
+              <li key={f.title} className="rounded-xl border border-page/15 px-4 py-3">
+                <p className="text-[15px]">{f.title}</p>
+                {f.detail && <p className="mt-1 text-sm text-page/60">{f.detail}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="relative mt-auto pt-8">
+          <div className="flex flex-col gap-6 rounded-xl bg-page/[0.06] p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-[11px] uppercase tracking-[0.18em] text-page/50">Starts in</p>
+              <p className="mt-1 font-display text-[26px] font-semibold leading-none">{countdown.label}</p>
+            </div>
+            {open && (
+              <Link
+                to="/register"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-page px-6 text-[15px] font-medium text-ink transition-transform hover:-translate-y-0.5"
+              >
+                Register Now <span aria-hidden="true">→</span>
+              </Link>
+            )}
+          </div>
+          {/* Community links, both in a new tab. */}
+          <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+            <a
+              href={whatsappCommunityUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-page/30 px-6 text-[15px] font-medium text-page transition-colors hover:bg-page hover:text-ink sm:flex-1"
+            >
+              Join WhatsApp Community <span aria-hidden="true">↗</span>
+            </a>
+            <a
+              href={instagramUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-page/30 px-6 text-[15px] font-medium text-page transition-colors hover:bg-page hover:text-ink sm:flex-1"
+            >
+              View Instagram <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </Reveal>
   )
 }
 

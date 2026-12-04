@@ -4,7 +4,7 @@ import { CROPS, CropDialog } from '../../components/CropDialog'
 import { AdminNav, Footer } from '../../components/SiteChrome'
 import { FormBanner, TextField } from '../../components/forms'
 import { Button, PageHeaderBand, cx } from '../../components/ui'
-import { batchLabel, formatLongDate, type Distance } from '../../data/site'
+import { formatLongDate, type Distance } from '../../data/site'
 import {
   SLOTS,
   addSitePhoto,
@@ -402,7 +402,7 @@ function EventEditor({
     const batch = Number(f.batch)
     const runners = Number(f.runners || 0)
     if (!f.title.trim() || !f.date || !(batch > 0) || (!f.five && !f.three) || !(runners >= 0) || !cover) {
-      return setError('Fill in batch, title, date, at least one distance and a cover photo.')
+      return setError('Fill in run number, title, date, at least one distance and a cover photo.')
     }
     setBusy(true)
     setError('')
@@ -455,7 +455,7 @@ function EventEditor({
         )}
       </div>
       <div className="col-span-12 grid grid-cols-6 gap-4 md:col-span-8">
-        <TextField className="col-span-2 md:col-span-1" label="Batch" inputMode="numeric" value={f.batch} onChange={(e) => setF({ ...f, batch: e.target.value.replace(/\D/g, '') })} />
+        <TextField className="col-span-2 md:col-span-1" label="Run no." inputMode="numeric" value={f.batch} onChange={(e) => setF({ ...f, batch: e.target.value.replace(/\D/g, '') })} />
         <TextField className="col-span-4 md:col-span-5" label="Title" maxLength={80} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
         <TextField className="col-span-3 md:col-span-2" label="Date" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
         <TextField className="col-span-3 md:col-span-2" label="Runners" inputMode="numeric" value={f.runners} onChange={(e) => setF({ ...f, runners: e.target.value.replace(/\D/g, '') })} />
@@ -547,7 +547,7 @@ function PreviousEventsManager() {
             ) : (
               <div key={e.id} className="flex flex-wrap items-center gap-x-6 gap-y-3 py-4">
                 <img src={e.cover} alt="" className="aspect-[4/3] w-28 rounded-lg object-cover" />
-                <span className="w-12 font-display text-2xl font-semibold text-numeral">{batchLabel(e.batch)}</span>
+                <span className="w-20 whitespace-nowrap font-display text-lg font-semibold text-numeral">Run {e.batch}</span>
                 <div className="flex-1">
                   <p className="text-[17px]">{e.title}</p>
                   <p className="mt-1 text-sm text-muted">

@@ -6,7 +6,7 @@ import { genderLabel } from '../../lib/profile'
 import { AdminNav, Footer } from '../../components/SiteChrome'
 import { FormBanner, TextField } from '../../components/forms'
 import { Button, PageHeaderBand, cx } from '../../components/ui'
-import { batchLabel, formatDateTime, formatLongDate, formatPhone, payment, type Status } from '../../data/site'
+import { formatDateTime, formatLongDate, formatPhone, payment, type Status } from '../../data/site'
 import { publicMediaUrl } from '../../lib/events'
 import {
   createInvite,
@@ -485,7 +485,7 @@ function EventTab() {
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="eyebrow">
-              {editing ? `Batch ${batchLabel(editing.batch)} · ${editing.status === 'published' ? 'live on the site' : 'draft'}` : 'Batch number · automatic'}
+              {editing ? `Run ${editing.batch} · ${editing.status === 'published' ? 'live on the site' : 'draft'}` : 'Run number · automatic'}
             </p>
             <h2 className="mt-3 text-[34px] font-light leading-none tracking-[-0.025em] md:text-[48px]">{editing ? 'Edit event' : 'New event'}</h2>
           </div>
@@ -671,7 +671,7 @@ function EventTab() {
             <tbody className="divide-y divide-line">
               {events.map((e) => (
                 <tr key={e.id} className={cx(e.id === eventId && 'bg-band')}>
-                  <td className="w-16 py-4 pl-2 font-display text-2xl font-semibold text-numeral">{batchLabel(e.batch)}</td>
+                  <td className="w-24 whitespace-nowrap py-4 pl-2 font-display text-lg font-semibold text-numeral">Run {e.batch}</td>
                   <td className="py-4">{e.title}</td>
                   <td className="py-4 text-muted">{formatLongDate(e.date)}</td>
                   <td className="py-4 text-muted">{e.distances.map((d) => `${d} KM`).join(' · ')}</td>
@@ -879,9 +879,13 @@ function RegistrationsTab() {
     pending: all.filter((r) => r.status === 'pending').length,
   }
 
+  // What they paid: saved on the registration; the run's current fee for rows from before that.
+  const amountOf = (r: AdminRegistrant) => r.amount ?? event?.feeInr ?? null
+  const amountLabel = (n: number | null) => (n === null ? '—' : n === 0 ? 'Free' : `₹${n}`)
+
   function exportCsv() {
     // Screenshot links are signed and stop working after an hour.
-    const head = ['Name', 'Age', 'Gender', 'First run with 7AM', 'Phone', 'Emergency', 'Distance (km)', 'Registered', 'Status', 'Payment screenshot (1-hour link)']
+    const head = ['Name', 'Age', 'Gender', 'First run with 7AM', 'Phone', 'Emergency', 'Distance (km)', 'Amount (₹)', 'Registered', 'Status', 'Payment screenshot (1-hour link)']
     const lines = shown.map((r) => [
       r.name,
       r.age ?? '',
@@ -890,6 +894,7 @@ function RegistrationsTab() {
       `+91${r.phone}`,
       `+91${r.emergency}`,
       r.km,
+      amountOf(r) ?? '',
       formatDateTime(r.at),
       r.status,
       r.proof ?? '',
@@ -897,7 +902,7 @@ function RegistrationsTab() {
     const csv = [head, ...lines].map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
-    a.download = `registrations-batch-${batchLabel(event?.batch ?? 0)}.csv`
+    a.download = `registrations-run-${event?.batch ?? 0}.csv`
     a.click()
     URL.revokeObjectURL(a.href)
   }
@@ -984,7 +989,7 @@ function RegistrationsTab() {
       <table className="mt-6 w-full text-left text-sm">
         <thead className="sticky top-20 bg-page">
           <tr className="border-b border-ink text-xs uppercase tracking-[0.12em] text-faint">
-            {['Runner', 'Age', 'Gender', 'First run', 'Phone', 'Emergency', 'Km', 'Payment', 'Registered', 'Status'].map((h) => (
+            {['Runner', 'Age', 'Gender', 'First run', 'Phone', 'Emergency', 'Km', 'Amount', 'Payment', 'Registered', 'Status'].map((h) => (
               <th key={h} className="py-3 font-normal">
                 {h}
               </th>
@@ -1010,6 +1015,7 @@ function RegistrationsTab() {
                 <a href={`tel:+91${r.emergency}`} className="underline-offset-4 hover:underline">{formatPhone(r.emergency)}</a>
               </td>
               <td className="py-3 font-display font-semibold">{r.km}</td>
+              <td className="whitespace-nowrap py-3 font-display font-semibold">{amountLabel(amountOf(r))}</td>
               <td className="py-3">
                 <button type="button" onClick={() => setViewing(r)} aria-label={`View payment from ${r.name}`}>
                   {r.proof ? (

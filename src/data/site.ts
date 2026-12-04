@@ -13,6 +13,8 @@ export interface EventSummary {
   date: string // ISO date
   startTime: string // "07:00"
   meetingPoint: string
+  /** The admin's "Map link" for the meeting point (any Google Maps / share link). */
+  mapUrl?: string | null
   distances: Distance[]
   feeInr: number
   cover: string
@@ -20,6 +22,8 @@ export interface EventSummary {
   maxRunners: number | null
   /** The admin's "Registrations open" switch; missing on the sample runs (treated as open). */
   registrationOpen?: boolean
+  /** A capped run with no spots left. Visitors only get this yes/no, never the count. */
+  full?: boolean
   /** The payment QR the admin uploaded for this run, and the UPI ID they entered. */
   qrUrl?: string | null
   upiId?: string | null
@@ -29,6 +33,10 @@ export interface EventSummary {
   /** Up to three highlights the admin adds when posting the run (shown only if present). */
   highlights?: Highlight[]
 }
+
+/** Where "View on Maps" goes: the admin's map link, else a Google Maps search for the meeting point. */
+export const mapLink = (e: Pick<EventSummary, 'mapUrl' | 'meetingPoint'>) =>
+  e.mapUrl?.trim() || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.meetingPoint)}`
 
 export interface Highlight {
   title: string

@@ -4,7 +4,7 @@ import { AuthLayout, FormIntro } from '../../components/AuthLayout'
 import { GoogleButton, OrDivider } from '../../components/GoogleAuth'
 import { FormBanner, PasswordField, PhoneField, TextField, isEmail } from '../../components/forms'
 import { Button } from '../../components/ui'
-import { batchLabel, clubStats, formatDay, nextEvent, signupPhotos } from '../../data/site'
+import { clubStats, formatDay, nextEvent, signupPhotos } from '../../data/site'
 import { signUp } from '../../lib/auth'
 
 type Field = 'name' | 'age' | 'phone' | 'email' | 'password'
@@ -133,7 +133,6 @@ export default function SignUp() {
             Log in
           </Link>
         </p>
-        <p className="sr-only">Next run is batch {batchLabel(nextEvent.batch)}.</p>
       </form>
     </AuthLayout>
   )

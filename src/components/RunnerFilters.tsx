@@ -24,7 +24,7 @@ export interface RunnerFilter {
 export const NO_FILTER: RunnerFilter = { age: 'all', gender: 'all', firstRun: 'all' }
 
 export const firstRunLabel: Record<FirstRun, string> = {
-  first: 'First run',
+  first: 'First time run',
   returning: 'Ran before',
   unknown: '—',
 }
@@ -72,10 +72,12 @@ export function RunnerFilterBar({ value, onChange }: { value: RunnerFilter; onCh
         value={value.firstRun}
         onChange={(e) => onChange({ ...value, firstRun: e.target.value as RunnerFilter['firstRun'] })}
       >
-        <option value="all">First-timers and returning</option>
-        <option value="first">First run with 7AM</option>
-        <option value="returning">Ran with 7AM before</option>
-        <option value="unknown">Not answered</option>
+        {/* Just the two choices; the hidden default shows everyone ("Clear filters" goes back to it). */}
+        <option value="all" hidden>
+          First time / Ran before
+        </option>
+        <option value="first">First time run</option>
+        <option value="returning">Ran before</option>
       </select>
       {active && (
         <button type="button" onClick={() => onChange(NO_FILTER)} className="text-sm underline underline-offset-4">

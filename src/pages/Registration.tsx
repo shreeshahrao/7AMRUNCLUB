@@ -1,12 +1,12 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { Footer, Nav } from '../components/SiteChrome'
 import { FormBanner, PhoneField, TextField } from '../components/forms'
-import { Button, ButtonLink, Chip, PageHeaderBand, PhotoVeil, cx } from '../components/ui'
+import { Button, ButtonLink, MapLink, PageHeaderBand, PhotoVeil, cx } from '../components/ui'
 import {
-  batchLabel,
   formatDay,
+  mapLink,
   instagramUrl,
   payment,
   whatsappCommunityUrl,
@@ -14,10 +14,11 @@ import {
   tagline,
   type Distance,
   type EventSummary,
+  type Status,
 } from '../data/site'
 import { useUpcomingEvent } from '../lib/events'
 import { useCountdown } from '../lib/hooks'
-import { fetchMyInvites, submitRegistration } from '../lib/registrations'
+import { fetchMyEntry, fetchMyInvites, submitRegistration, watchMyEntry, type MyEntry } from '../lib/registrations'
 import { useSession } from '../lib/session'
 
 const formatTime = (hhmm: string) =>
@@ -116,14 +117,127 @@ function ProofUpload({ file, onFile, error }: { file: File | null; onFile: (f: F
 }
 
 /**
- * The card beside the form (below it on phones). While the run is closed the closed
- * message already carries the community buttons, so this just says "stay tuned".
+ * Full-width card under the event and form, buttons in one row. While the run is closed
+ * the closed message already carries the community buttons, so this just says "stay tuned".
  */
-function StayInTheLoop({ locked, className }: { locked: boolean; className: string }) {
+function StayInTheLoop({ locked, className }: { locked: boolean; className?: string }) {
   return (
-    <div className={cx('rounded-2xl bg-page p-6', className)}>
-      <p className="eyebrow mb-4 text-faint">{locked ? 'Stay tuned' : 'Stay in the loop'}</p>
+    <div className={cx('rounded-2xl bg-page p-6 md:flex md:items-center md:justify-between md:gap-6 md:px-10', className)}>
+      <p className="eyebrow mb-4 text-faint md:mb-0">{locked ? 'Stay tuned' : 'Stay in the loop'}</p>
       {locked ? <p className="text-[15px] leading-6 text-muted">Please stay tuned for more updates.</p> : <CommunityLinks />}
+    </div>
+  )
+}
+
+/**
+ * What a registered runner sees: a dark "race pass" with their status, the run's details
+ * on a ticket stub, and a live countdown. Sits in the (dark) right-hand card.
+ */
+function RacePass({
+  event,
+  km,
+  status,
+  free,
+  already,
+  firstName,
+  countdown,
+}: {
+  event: EventSummary
+  km: Distance | null
+  status: Status
+  free: boolean
+  already: boolean
+  firstName: string
+  countdown: string
+}) {
+  const badge =
+    status === 'verified'
+      ? { text: 'Confirmed', cls: 'bg-page text-ink', dot: 'bg-ink' }
+      : status === 'rejected'
+        ? { text: 'Payment not accepted', cls: 'border border-[#f87171]/60 text-[#fca5a5]', dot: 'bg-[#f87171]' }
+        : free
+          ? { text: 'Free entry', cls: 'border border-page/30 text-page', dot: 'bg-page' }
+          : { text: 'Payment under review', cls: 'border border-page/30 text-page', dot: 'bg-page animate-pulse' }
+  const note =
+    status === 'verified'
+      ? 'Your spot is confirmed. See you at the start line.'
+      : status === 'rejected'
+        ? "We couldn't match your payment. Contact the organiser on WhatsApp."
+        : free
+          ? 'Free run · no payment needed.'
+          : "We're checking your payment screenshot. This page updates once it's verified."
+  const details = [
+    { label: 'Distance', value: km ? `${km} KM` : '—' },
+    { label: 'Date', value: formatDay(event.date) },
+    { label: 'Start', value: formatTime(event.startTime) },
+    { label: 'Meeting point', value: event.meetingPoint },
+  ]
+
+  return (
+    <div className="animate-rise">
+      {/* Faint club mark behind the pass. */}
+      <span aria-hidden="true" className="pointer-events-none absolute -right-6 -top-10 select-none font-script text-[160px] leading-none text-page/[0.06]">
+        7AM
+      </span>
+
+      <div className="relative flex flex-wrap items-center justify-between gap-3">
+        <p className="eyebrow text-page/50">Race pass</p>
+        <span className={cx('inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium', badge.cls)}>
+          <span aria-hidden="true" className={cx('h-1.5 w-1.5 rounded-full', badge.dot)} />
+          {badge.text}
+        </span>
+      </div>
+
+      <h2 className="relative mt-8 text-[40px] font-light leading-[1.05] md:text-[52px]">
+        You're in{firstName ? `, ${firstName}` : ''}.
+      </h2>
+      <p className="relative mt-3 text-[15px] text-page/70">
+        {already ? "You're already registered for" : "You're registered for"} <span className="text-page">{event.title}</span>. {note}
+      </p>
+
+      {/* Ticket stub: a perforated line with notches cut into the card's edges. */}
+      <div className="relative my-8 border-t border-dashed border-page/25">
+        <span aria-hidden="true" className="absolute -left-9 -top-3 h-6 w-6 rounded-full bg-band md:-left-[52px]" />
+        <span aria-hidden="true" className="absolute -right-9 -top-3 h-6 w-6 rounded-full bg-band md:-right-[52px]" />
+      </div>
+
+      <dl className="relative grid grid-cols-2 gap-x-6 gap-y-6 md:grid-cols-4">
+        {details.map((d) => (
+          <div key={d.label} className="min-w-0">
+            <dt className="text-[11px] uppercase tracking-[0.18em] text-page/50">{d.label}</dt>
+            <dd className="mt-1.5 break-words font-display text-[17px] font-semibold leading-snug">{d.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <a
+        href={mapLink(event)}
+        target="_blank"
+        rel="noreferrer"
+        className="relative mt-4 inline-flex items-center gap-1.5 text-sm text-page/80 underline-offset-4 hover:text-page hover:underline"
+      >
+        Directions on Google Maps <span aria-hidden="true">↗</span>
+      </a>
+
+      <div className="relative mt-8 flex flex-col gap-6 rounded-xl bg-page/[0.06] p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-[11px] uppercase tracking-[0.18em] text-page/50">Starts in</p>
+          <p className="mt-1 font-display text-[26px] font-semibold leading-none">{countdown}</p>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <Link
+            to="/profile"
+            className="inline-flex h-12 items-center gap-2 rounded-lg bg-page px-6 text-[15px] font-medium text-ink transition-transform hover:-translate-y-0.5"
+          >
+            My profile <span aria-hidden="true">→</span>
+          </Link>
+          <Link
+            to="/"
+            className="inline-flex h-12 items-center rounded-lg border border-page/30 px-6 text-[15px] font-medium text-page transition-colors hover:bg-page hover:text-ink"
+          >
+            Home
+          </Link>
+        </div>
+      </div>
     </div>
   )
 }
@@ -131,11 +245,12 @@ function StayInTheLoop({ locked, className }: { locked: boolean; className: stri
 /** Where runners hear about the next run first. Both open in a new tab. */
 function CommunityLinks() {
   return (
-    <div className="flex flex-wrap gap-3">
-      <ButtonLink to={instagramUrl} variant="outline">
+    // Side by side where there's room; stacked full width on phones.
+    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+      <ButtonLink to={instagramUrl} variant="outline" className="whitespace-nowrap">
         View Instagram
       </ButtonLink>
-      <ButtonLink to={whatsappCommunityUrl} arrow>
+      <ButtonLink to={whatsappCommunityUrl} arrow className="whitespace-nowrap">
         Join WhatsApp Community
       </ButtonLink>
     </div>
@@ -204,8 +319,31 @@ function RegistrationForm({ event }: { event: EventSummary }) {
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const [already, setAlready] = useState(false)
+  // Their registration for this run, if any: undefined while looking it up. Coming back to
+  // Register after registering shows "You're registered" and its status, not the form again.
+  const [entry, setEntry] = useState<MyEntry | null | undefined>(session && event.id ? undefined : null)
+  const registeredHere = useRef(false)
+  useEffect(() => {
+    if (!session || !event.id) return setEntry(null)
+    let live = true
+    const load = () =>
+      fetchMyEntry(session.uid, event.id!).then((found) => {
+        if (!live) return
+        // A failed re-check returns null; never let that flip a registered runner back to the form.
+        if (!found) return setEntry((prev) => prev ?? null)
+        setEntry(found)
+        if (!registeredHere.current) setAlready(true) // "You're registered", not "already", right after they register
+        setDone(true)
+      })
+    load()
+    // Live: "Payment under review" turns into "Confirmed" as soon as an admin verifies it.
+    const stop = watchMyEntry(session.uid, load)
+    return () => {
+      live = false
+      stop()
+    }
+  }, [session, event.id])
   const [banner, setBanner] = useState('')
-  const spotsLeft = event.maxRunners ? Math.max(0, event.maxRunners - event.registered - (done && !already ? 1 : 0)) : null
 
   // An admin can invite this runner (Admin → Event → Invite runners): it lets them in
   // while the run is closed or full. It's applied only when they arrive from the
@@ -230,9 +368,10 @@ function RegistrationForm({ event }: { event: EventSummary }) {
   // The page re-checks the run every 30s; refusedAsClosed covers an admin closing it (or it
   // filling up) in between, when Register Now comes back refused.
   const [refusedAsClosed, setRefusedAsClosed] = useState(false)
-  const full = event.maxRunners !== null && event.registered >= event.maxRunners
+  const full = !!event.full
   const closed = event.registrationOpen === false || full || refusedAsClosed
   const locked = closed && invite !== 'valid' && !done
+  const showPay = !locked && !done && entry !== undefined
 
   const errors = {
     name: name.trim().length < 2 ? 'Enter your full name' : '',
@@ -280,9 +419,14 @@ function RegistrationForm({ event }: { event: EventSummary }) {
       inviteId: invite === 'valid' && inviteId ? inviteId : undefined,
     })
     setBusy(false)
-    if (res.ok) return setDone(true)
+    if (res.ok) {
+      registeredHere.current = true
+      setEntry({ km: distance, status: 'pending' })
+      return setDone(true)
+    }
     if (res.error === 'already') {
       setAlready(true)
+      setEntry((await fetchMyEntry(session.uid, event.id)) ?? null)
       return setDone(true)
     }
     if (res.error === 'invite-used') setInvite('used')
@@ -300,7 +444,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
     <>
       <Nav />
       <main>
-        <PageHeaderBand eyebrow={`${event.title} — Batch ${batchLabel(event.batch)}`} title="Registration" description={tagline} />
+        <PageHeaderBand eyebrow={event.title} title="Registration" description={tagline} />
         <section className="bg-band pb-16 md:pb-28">
           {/* The admin's announcement, exactly as typed (line breaks and emoji kept). */}
           {event.details?.trim() && (
@@ -312,38 +456,53 @@ function RegistrationForm({ event }: { event: EventSummary }) {
             </div>
           )}
           {/* Event + payment beside the form on wide screens; stacked, event first, on phones. */}
-          <div className="container-site grid grid-cols-12 items-start gap-6">
-            <aside className="col-span-12 space-y-6 md:sticky md:top-24 md:col-span-5">
+          {/* Once registered both cards are short, so they match heights; while registering the
+              event card stays its own height and sticks beside the long form. */}
+          <div className={cx('container-site grid grid-cols-12 gap-6', done ? 'items-stretch' : 'items-start')}>
+            <aside className={cx('col-span-12 space-y-6 md:col-span-5', !done && 'md:sticky md:top-24')}>
+              {done ? (
+                // Registered: the cover fills the card under a dark fade, with just the run and
+                // its date, matching the race pass beside it (which has the rest).
+                <div className="relative h-full min-h-[340px] overflow-hidden rounded-2xl bg-ink text-page">
+                  <img src={event.cover} alt={`Cover for ${event.title}`} className="absolute inset-0 h-full w-full object-cover" />
+                  <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-ink via-ink/60 to-ink/10" />
+                  <div className="relative flex h-full min-h-[340px] flex-col justify-end p-6 md:p-8">
+                    <p className="eyebrow text-page/60">You're registered for</p>
+                    <h2 className="mt-3 text-[36px] font-light leading-[1.05] md:text-[44px]">{event.title}</h2>
+                    <p className="mt-5 inline-flex items-center gap-2 self-start rounded-full border border-page/30 bg-ink/30 px-4 py-1.5 font-display text-sm font-semibold tracking-wide backdrop-blur-sm">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <rect x="3.5" y="5" width="17" height="15" rx="2" stroke="currentColor" strokeWidth="1.6" />
+                        <path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                      </svg>
+                      {formatDay(event.date)}
+                    </p>
+                  </div>
+                </div>
+              ) : (
               <div className="overflow-hidden rounded-2xl bg-page">
                 <img src={event.cover} alt={`Cover for ${event.title}`} className="aspect-[4/3] w-full object-cover" />
                 <div className="p-6">
                   <p className="eyebrow text-faint">Register for</p>
                   <h2 className="mt-2 text-[30px] font-light leading-tight">{event.title}</h2>
                   <p className="mt-2 text-[15px] text-muted">{when}</p>
+                  <MapLink href={mapLink(event)} className="mt-2" />
                   <p className="mt-3 text-sm text-muted">
                     Starts in <span className="font-display font-semibold text-ink">{countdown.label}</span>
-                    {closed ? (
-                      <> · {full ? 'Full' : 'Registrations closed'}</>
-                    ) : (
-                      spotsLeft !== null && (
-                        <>
-                          {' '}
-                          · <span className="font-display font-semibold text-ink">{spotsLeft}</span> spots left
-                        </>
-                      )
-                    )}
+                    {/* No spots-left count: only admins see how many have registered. */}
+                    {closed ? <> · {full ? 'Full' : 'Registrations closed'}</> : <> · Limited slots</>}
                   </p>
                 </div>
               </div>
-              {/* No point showing how to pay when nobody can register. */}
-              {!locked && free && (
+              )}
+              {/* How to pay: only while they still have to (not once registered, nor when nobody can register). */}
+              {showPay && free && (
                 <div className="rounded-2xl bg-page p-6">
                   <p className="eyebrow text-faint">Entry</p>
                   <p className="mt-3 font-display text-[28px] font-semibold leading-none">Free</p>
                   <p className="mt-2 text-sm text-faint">Free run · no payment needed</p>
                 </div>
               )}
-              {!locked && !free && <div className="rounded-2xl bg-page p-6">
+              {showPay && !free && <div className="rounded-2xl bg-page p-6">
                 <StepLabel n={2}>Pay</StepLabel>
                 <div className="flex flex-wrap items-center gap-6">
                   <div className="rounded-lg border border-line p-3">
@@ -363,34 +522,27 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                   </div>
                 </div>
               </div>}
-              {/* Beside the form on wide screens; below it on phones (see the end of the grid). */}
-              <StayInTheLoop locked={locked} className="hidden md:block" />
             </aside>
 
             {/* Right: form */}
-            <div className="col-span-12 rounded-2xl bg-page p-6 md:col-span-7 md:p-10">
+            <div
+              className={cx(
+                'col-span-12 rounded-2xl p-6 md:col-span-7 md:p-10',
+                done ? 'relative flex flex-col justify-center overflow-hidden bg-ink text-page' : 'bg-page',
+              )}
+            >
               {done ? (
-                <div className="animate-rise py-6">
-                  <svg width="56" height="56" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-                    <circle cx="24" cy="24" r="23" stroke="#2b2b2b" strokeWidth="1.5" />
-                    <path d="M15 24.5l6 6 12-13" stroke="#2b2b2b" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                  <h2 className="mt-6 text-[28px] font-light leading-tight md:text-[36px]">
-                    {already ? "You're already registered for" : "You're registered for"} {event.title}
-                  </h2>
-                  <p className="mt-3 text-[15px] text-muted">{already ? when : `${distance} KM · ${when}`}</p>
-                  <div className="mt-5">
-                    <Chip>{free ? 'Free run · no payment needed' : 'Payment under review'}</Chip>
-                  </div>
-                  <div className="mt-10 flex flex-wrap gap-3">
-                    <ButtonLink to="/profile" arrow>
-                      Go to my profile
-                    </ButtonLink>
-                    <ButtonLink to="/" variant="outline">
-                      Back to home
-                    </ButtonLink>
-                  </div>
-                </div>
+                <RacePass
+                  event={event}
+                  km={entry?.km ?? distance}
+                  status={entry?.status ?? 'pending'}
+                  free={free}
+                  already={already}
+                  firstName={name.trim().split(/\s+/)[0] ?? ''}
+                  countdown={countdown.label}
+                />
+              ) : entry === undefined ? (
+                <p className="py-10 text-center text-sm text-muted">Checking your registration…</p>
               ) : invite === 'checking' && closed ? (
                 <p className="py-10 text-center text-sm text-muted">Checking your invite…</p>
               ) : locked ? (
@@ -522,7 +674,10 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                 </form>
               )}
             </div>
-            <StayInTheLoop locked={locked} className="col-span-12 md:hidden" />
+          </div>
+          {/* Outside the grid above, so the sticky event card stops before it instead of sliding over it. */}
+          <div className="container-site mt-6">
+            <StayInTheLoop locked={locked} />
           </div>
         </section>
       </main>

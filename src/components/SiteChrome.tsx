@@ -6,17 +6,17 @@ import { useSession } from '../lib/session'
 import { instagramUrl, tagline } from '../data/site'
 import { cx } from './ui'
 
-export function Logo({ size = 36, light = false }: { size?: number; light?: boolean }) {
+export function Logo({ size = 46, light = false }: { size?: number; light?: boolean }) {
   return (
     <Link to="/" className="flex items-center gap-3" aria-label="7AM Run Club home">
       <img src="/brand/logo-badge.svg" width={size} height={size} alt="" />
       <span
         className={cx(
-          'font-display text-[15px] font-semibold tracking-[0.08em]',
-          light ? 'text-page' : 'text-ink',
+          'font-display text-[16px] font-semibold tracking-[0.08em] transition-colors md:text-[17px]',
+          light ? 'text-page drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]' : 'text-ink',
         )}
       >
-        7AM
+        7AMRUNCLUB
       </span>
     </Link>
   )
@@ -29,14 +29,14 @@ const publicLinks = [
 ]
 
 /** Three-line / X button that opens the menu on phones (hidden from md up). */
-function MenuButton({ open, onClick }: { open: boolean; onClick: () => void }) {
+function MenuButton({ open, onClick, light = false }: { open: boolean; onClick: () => void; light?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-expanded={open}
       aria-label={open ? 'Close menu' : 'Open menu'}
-      className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full text-ink md:hidden"
+      className={cx('-mr-2 flex h-11 w-11 items-center justify-center rounded-full md:hidden', light ? 'text-page' : 'text-ink')}
     >
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
         {open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
@@ -64,8 +64,9 @@ export function Nav({ overHero = false }: { overHero?: boolean }) {
       )}
     >
       <nav aria-label="Main" className="container-site flex h-16 items-center justify-between md:h-20">
-        <Logo />
-        <MenuButton open={open} onClick={() => setOpen((o) => !o)} />
+        {/* Over the Home photo (before scrolling) everything is white and semibold so it reads on the image. */}
+        <Logo light={!solid} />
+        <MenuButton open={open} onClick={() => setOpen((o) => !o)} light={!solid} />
         <ul className="hidden items-center gap-12 md:flex">
           {links.map((l) => (
             <li key={l.to}>
@@ -74,9 +75,12 @@ export function Nav({ overHero = false }: { overHero?: boolean }) {
                 end={l.to === '/'}
                 className={({ isActive }) =>
                   cx(
-                    'relative py-2 text-[17px] font-light transition-colors',
-                    "after:absolute after:inset-x-0 after:-bottom-0.5 after:h-[2px] after:origin-left after:bg-ink after:transition-transform after:duration-300",
-                    isActive ? 'text-ink after:scale-x-100' : 'text-muted after:scale-x-0 hover:text-ink hover:after:scale-x-100',
+                    'relative py-2 text-[17px] transition-colors',
+                    'after:absolute after:inset-x-0 after:-bottom-0.5 after:h-[2px] after:origin-left after:transition-transform after:duration-300',
+                    solid
+                      ? cx('font-light after:bg-ink', isActive ? 'text-ink' : 'text-muted hover:text-ink')
+                      : 'font-semibold text-page drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] after:bg-page',
+                    isActive ? 'after:scale-x-100' : 'after:scale-x-0 hover:after:scale-x-100',
                   )
                 }
               >

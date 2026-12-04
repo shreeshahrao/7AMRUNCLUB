@@ -54,6 +54,44 @@ export async function submitRegistration(input: {
   return { ok: false, error: 'network' }
 }
 
+export interface MyEntry {
+  km: Distance
+  status: Status
+}
+
+/**
+ * The runner's own registration for this run, so coming back to Register shows
+ * "You're registered" (and no Pay step) instead of the form. null when they haven't
+ * registered, or if the lookup fails (the insert would still refuse a duplicate).
+ */
+export async function fetchMyEntry(uid: string, eventId: string): Promise<MyEntry | null> {
+  const { data } = await supabase
+    .from('registrations')
+    .select('distance_km, status')
+    .eq('user_id', uid)
+    .eq('event_id', eventId)
+    .maybeSingle()
+  return data ? { km: data.distance_km as Distance, status: data.status as Status } : null
+}
+
+/**
+ * Calls onChange when this runner's registrations change (e.g. an admin verifies the
+ * payment), and when they come back to the tab. Returns the unsubscribe.
+ */
+export function watchMyEntry(uid: string, onChange: () => void) {
+  const channel = supabase
+    .channel(`my-entry-${uid}-${Math.random().toString(36).slice(2)}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'registrations', filter: `user_id=eq.${uid}` }, onChange)
+    .subscribe()
+  // Backup for a dropped connection: re-check whenever the tab is shown again.
+  const onVisible = () => document.visibilityState === 'visible' && onChange()
+  document.addEventListener('visibilitychange', onVisible)
+  return () => {
+    document.removeEventListener('visibilitychange', onVisible)
+    supabase.removeChannel(channel)
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Admin: events and their registrants
 
@@ -90,6 +128,8 @@ export interface AdminRegistrant {
   phone: string
   emergency: string
   km: Distance
+  /** ₹ the run cost when they registered (migration 20261205080000); null on older rows / before it's run. */
+  amount: number | null
   avatar: string | null // uploaded profile photo (signed URL), else their Google photo
   proof: string | null // signed URL of the payment screenshot
   at: string
@@ -361,6 +401,7 @@ export async function fetchRegistrants(eventId: string): Promise<AdminRegistrant
     phone: r.phone,
     emergency: r.emergency_contact,
     km: r.distance_km as Distance,
+    amount: typeof r.amount_inr === 'number' ? r.amount_inr : null,
     // Photo uploaded in Edit profile first, then the Google one.
     avatar: (avatarPath ? avatars.get(avatarPath) : undefined) ?? googlePhoto,
     proof: r.payment_path ? (proofs.get(r.payment_path) ?? null) : null,

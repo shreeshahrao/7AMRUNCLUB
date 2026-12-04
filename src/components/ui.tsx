@@ -98,6 +98,25 @@ export function Chip({ children, active }: { children: ReactNode; active?: boole
   )
 }
 
+/** "View on Google Maps" for a run's meeting point; opens in a new tab. */
+export function MapLink({ href, className }: { href: string; className?: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className={cx('inline-flex items-center gap-1.5 text-sm font-medium text-ink underline-offset-4 hover:underline', className)}
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z" stroke="currentColor" strokeWidth="1.6" />
+        <circle cx="12" cy="9.5" r="2.5" stroke="currentColor" strokeWidth="1.6" />
+      </svg>
+      View on Google Maps
+      <span aria-hidden="true">↗</span>
+    </a>
+  )
+}
+
 /**
  * Even 20% white layer laid over a photo, used on every Home and Gallery image.
  * The parent must be `relative` (or absolutely positioned). Change the strength here.

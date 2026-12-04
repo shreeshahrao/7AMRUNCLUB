@@ -28,7 +28,9 @@ export async function fetchUpcomingEvent(): Promise<EventSummary | null> {
   if (error) throw error // the hook decides: "Stay Tuned" on first load, keep the old copy on a re-check
   if (!e) return null
 
-  const { data: counts } = await supabase.rpc('event_counts', { p_event: e.id })
+  // Only whether it's full: how many registered is for admins (migration 20261205070000).
+  // If the check fails the run shows as open; the database still refuses a full run.
+  const { data: isFull } = await supabase.rpc('event_full', { p_event: e.id })
   const highlights = ((e.highlights ?? []) as Highlight[]).filter((h) => h?.title?.trim())
   return {
     id: e.id,
@@ -37,10 +39,12 @@ export async function fetchUpcomingEvent(): Promise<EventSummary | null> {
     date: e.event_date,
     startTime: String(e.start_time).slice(0, 5),
     meetingPoint: e.meeting_point,
+    mapUrl: e.map_url ?? null,
     distances: e.distances as Distance[],
     feeInr: e.fee_inr,
     cover: e.cover_path ? publicMediaUrl(e.cover_path) : stayTunedCover,
-    registered: Number(counts?.[0]?.registered ?? 0),
+    registered: 0, // not shared with visitors
+    full: isFull === true,
     maxRunners: e.max_runners,
     registrationOpen: e.registration_open,
     details: e.details ?? '',

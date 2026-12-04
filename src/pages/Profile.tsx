@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 import { ProfileDialog, initialsOf } from '../components/ProfileDialog'
 import { Footer, Nav } from '../components/SiteChrome'
 import { ButtonLink, Reveal, cx } from '../components/ui'
-import { batchLabel, formatLongDate, formatPhone, type Status } from '../data/site'
+import { formatLongDate, formatPhone, type Status } from '../data/site'
 import { signOut } from '../lib/auth'
 import { useMyRegistrations } from '../lib/events'
 import { useCountUp, useInView } from '../lib/hooks'
@@ -207,7 +207,7 @@ export default function Profile() {
                     {mine.map((r) => (
                       <tr key={r.id}>
                         <td className="py-4">
-                          {r.event} <span className="text-faint">· Batch {batchLabel(r.batch)}</span>
+                          {r.event}
                         </td>
                         <td className="py-4 text-muted">{formatLongDate(r.date)}</td>
                         <td className="py-4 font-display font-semibold">{r.km} KM</td>
