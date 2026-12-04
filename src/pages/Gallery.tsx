@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Footer, Nav } from '../components/SiteChrome'
 import { PageHeaderBand, PhotoVeil, Reveal, cx } from '../components/ui'
 import { type Photo } from '../data/site'
-import { useSitePhotos } from '../lib/content'
+import { useSitePhotoState, useSitePhotos } from '../lib/content'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -162,7 +162,7 @@ function Lightbox({ photos, index, onClose, onMove }: { photos: Photo[]; index: 
 export default function Gallery() {
   // Both edited in Admin → Media.
   const galleryCarousel = useSitePhotos('gallery_carousel')
-  const galleryPhotos = useSitePhotos('gallery')
+  const { photos: galleryPhotos, loading: galleryLoading } = useSitePhotoState('gallery')
   // One list for the viewer: carousel photos first, then the grid.
   const all = [...galleryCarousel, ...galleryPhotos]
   const [open, setOpen] = useState<number | null>(null)
@@ -174,7 +174,13 @@ export default function Gallery() {
         <section className="bg-page py-16">
           <div className="container-site">
             <GalleryCarousel photos={galleryCarousel} onOpen={(i) => setOpen(i)} />
-            {galleryPhotos.length === 0 ? (
+            {galleryLoading ? (
+              <div aria-busy="true" className="mt-10 grid grid-cols-2 gap-4 md:mt-16 md:grid-cols-3 md:gap-6">
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <div key={i} className="aspect-[4/3] animate-pulse rounded-xl bg-band" />
+                ))}
+              </div>
+            ) : galleryPhotos.length === 0 ? (
               <p className="mt-16 text-[17px] text-muted">Photos from our runs will appear here.</p>
             ) : (
               <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-6 md:mt-16 md:grid-cols-3 md:gap-6">

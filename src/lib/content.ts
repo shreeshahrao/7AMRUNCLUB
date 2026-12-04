@@ -120,38 +120,77 @@ export async function fetchPreviousEvents(): Promise<PreviousEvent[] | null> {
   return error || !data ? null : data.map(toPreviousEvent)
 }
 
-/** Photos for one place on the site. */
-export function useSitePhotos(slot: Slot): Photo[] {
-  const [photos, setPhotos] = useState<Photo[]>(() => readCache<Photo[]>(slot) ?? BUNDLED[slot])
-  useEffect(() => {
-    let live = true
-    fetchSlot(slot).then((rows) => {
-      if (!live || rows === null) return // keep what's showing if the table isn't there yet
-      setPhotos(rows)
-      writeCache(slot, rows)
+/**
+ * Calls onChange whenever an admin edits this table in Admin → Media, so open pages pick
+ * the change up straight away (Realtime, migration 20261205090000). Returns the unsubscribe.
+ */
+function watchTable(table: 'site_photos' | 'previous_events', onChange: () => void) {
+  let pending: number | undefined
+  const channel = supabase
+    .channel(`${table}-${Math.random().toString(36).slice(2)}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table }, () => {
+      window.clearTimeout(pending)
+      pending = window.setTimeout(onChange, 300) // a reorder touches several rows: fetch once
     })
-    return () => {
-      live = false
-    }
-  }, [slot])
-  return photos
+    .subscribe()
+  return () => {
+    window.clearTimeout(pending)
+    supabase.removeChannel(channel)
+  }
 }
 
-export function usePreviousEvents(): EventSummary[] {
-  const [events, setEvents] = useState<EventSummary[]>(() => readCache<EventSummary[]>('previous') ?? bundledPreviousEvents)
+/**
+ * Photos for one place on the site, from the database (files in Supabase Storage).
+ * A returning visitor sees their last copy at once; a first-time visitor waits for the
+ * list (loading: true) rather than downloading the bundled copies first. The bundled
+ * photos are only the fallback when Supabase can't be reached.
+ */
+export function useSitePhotoState(slot: Slot): { photos: Photo[]; loading: boolean } {
+  const [photos, setPhotos] = useState<Photo[] | undefined>(() => readCache<Photo[]>(slot) ?? undefined)
   useEffect(() => {
     let live = true
-    fetchPreviousEvents().then((rows) => {
-      if (!live || rows === null) return
-      const list = rows.map(asEventSummary)
-      setEvents(list)
-      writeCache('previous', list)
-    })
+    const load = () =>
+      fetchSlot(slot).then((rows) => {
+        if (!live) return
+        if (rows === null) return setPhotos((prev) => prev ?? BUNDLED[slot]) // offline: keep what's showing
+        setPhotos(rows)
+        writeCache(slot, rows)
+      })
+    load()
+    const stop = watchTable('site_photos', load)
     return () => {
       live = false
+      stop()
+    }
+  }, [slot])
+  return { photos: photos ?? [], loading: photos === undefined }
+}
+
+export const useSitePhotos = (slot: Slot): Photo[] => useSitePhotoState(slot).photos
+
+/** The "Stay Tuned" card's photo: the first Home carousel photo from Admin → Media. */
+export const useStayTunedCover = (): string | undefined => useSitePhotos('home_carousel')[0]?.src
+
+export function usePreviousEvents(): EventSummary[] {
+  const [events, setEvents] = useState<EventSummary[] | undefined>(() => readCache<EventSummary[]>('previous') ?? undefined)
+  useEffect(() => {
+    let live = true
+    const load = () =>
+      fetchPreviousEvents().then((rows) => {
+        if (!live) return
+        if (rows === null) return setEvents((prev) => prev ?? bundledPreviousEvents)
+        const list = rows.map(asEventSummary)
+        setEvents(list)
+        writeCache('previous', list)
+      })
+    load()
+    const stop = watchTable('previous_events', load)
+    return () => {
+      live = false
+      stop()
     }
   }, [])
-  return events
+  return events ?? []
 }
 
 // ---------------------------------------------------------------------------

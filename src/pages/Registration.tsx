@@ -10,12 +10,12 @@ import {
   instagramUrl,
   payment,
   whatsappCommunityUrl,
-  stayTunedCover,
   tagline,
   type Distance,
   type EventSummary,
   type Status,
 } from '../data/site'
+import { useStayTunedCover } from '../lib/content'
 import { useUpcomingEvent } from '../lib/events'
 import { useCountdown } from '../lib/hooks'
 import { fetchMyEntry, fetchMyInvites, submitRegistration, watchMyEntry, type MyEntry } from '../lib/registrations'
@@ -259,10 +259,15 @@ function CommunityLinks() {
 
 /** Same card as Home's Upcoming Event while the admin hasn't published the next run. */
 function StayTuned() {
+  const cover = useStayTunedCover()
   return (
     <div className="grid grid-cols-12 overflow-hidden rounded-2xl border border-line bg-page shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
       <div className="relative col-span-12 bg-band md:col-span-5">
-        <img src={stayTunedCover} alt="The 7AM Run Club crew" className="h-full min-h-[240px] w-full object-cover md:min-h-[440px]" />
+        {cover ? (
+          <img src={cover} alt="The 7AM Run Club crew" className="h-full min-h-[240px] w-full object-cover md:min-h-[440px]" />
+        ) : (
+          <div className="h-full min-h-[240px] md:min-h-[440px]" />
+        )}
         <PhotoVeil />
       </div>
       <div className="col-span-12 flex flex-col p-6 md:col-span-7 md:p-10">
