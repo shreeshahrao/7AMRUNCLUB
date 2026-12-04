@@ -114,6 +114,19 @@ function ProofUpload({ file, onFile, error }: { file: File | null; onFile: (f: F
   )
 }
 
+/**
+ * The card beside the form (below it on phones). While the run is closed the closed
+ * message already carries the community buttons, so this just says "stay tuned".
+ */
+function StayInTheLoop({ locked, className }: { locked: boolean; className: string }) {
+  return (
+    <div className={cx('rounded-2xl bg-page p-6', className)}>
+      <p className="eyebrow mb-4 text-faint">{locked ? 'Stay tuned' : 'Stay in the loop'}</p>
+      {locked ? <p className="text-[15px] leading-6 text-muted">Please stay tuned for more updates.</p> : <CommunityLinks />}
+    </div>
+  )
+}
+
 /** Where runners hear about the next run first. Both open in a new tab. */
 function CommunityLinks() {
   return (
@@ -333,10 +346,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                 </div>
               </div>}
               {/* Beside the form on wide screens; below it on phones (see the end of the grid). */}
-              <div className="hidden rounded-2xl bg-page p-6 md:block">
-                <p className="eyebrow mb-4 text-faint">Stay in the loop</p>
-                <CommunityLinks />
-              </div>
+              <StayInTheLoop locked={locked} className="hidden md:block" />
             </aside>
 
             {/* Right: form */}
@@ -474,10 +484,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                 </form>
               )}
             </div>
-            <div className="col-span-12 rounded-2xl bg-page p-6 md:hidden">
-              <p className="eyebrow mb-4 text-faint">Stay in the loop</p>
-              <CommunityLinks />
-            </div>
+            <StayInTheLoop locked={locked} className="col-span-12 md:hidden" />
           </div>
         </section>
       </main>
