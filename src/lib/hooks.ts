@@ -1,5 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 
+/** True while the media query matches (e.g. "(max-width: 767px)" for phones); follows resizes. */
+export function useMediaQuery(query: string) {
+  const [matches, setMatches] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(query)
+    const update = () => setMatches(mq.matches)
+    update()
+    mq.addEventListener('change', update)
+    return () => mq.removeEventListener('change', update)
+  }, [query])
+  return matches
+}
+
 /** Ticks every second until `target`; returns the remaining time split into parts. */
 export function useCountdown(target: Date) {
   const [now, setNow] = useState(() => Date.now())

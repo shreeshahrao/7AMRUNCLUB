@@ -23,6 +23,7 @@ type Section = Slot | 'previous'
 
 const SECTIONS: { key: Section; label: string }[] = [
   { key: 'hero', label: 'Home hero' },
+  { key: 'hero_mobile', label: 'Home hero (phones)' },
   { key: 'home_carousel', label: 'Home carousel' },
   { key: 'previous', label: 'Previous events' },
   { key: 'gallery_carousel', label: 'Gallery carousel' },
@@ -33,6 +34,7 @@ const SECTIONS: { key: Section; label: string }[] = [
 // Preview shape per place, matching how the site crops each one.
 const PREVIEW: Record<Slot, string> = {
   hero: 'aspect-video',
+  hero_mobile: 'aspect-[9/16]', // a phone screen
   home_carousel: 'aspect-video',
   gallery_carousel: 'aspect-[21/9]',
   gallery: 'aspect-[4/3]',
@@ -144,7 +146,7 @@ function PhotoCard({
         />
       </div>
       <div className="mt-4 space-y-3">
-        {slot !== 'hero' && (
+        {slot !== 'hero' && slot !== 'hero_mobile' && (
           <input
             aria-label="Caption"
             placeholder={slot === 'gallery_carousel' ? 'Caption, e.g. Kudla Run · World Heart Day' : 'Caption shown under the photo'}
@@ -295,7 +297,7 @@ function SlotManager({ slot }: { slot: Slot }) {
       where={meta.where}
       action={
         <>
-          <Button disabled={!!progress || error === NOT_MIGRATED} onClick={() => input.current?.click()}>
+          <Button disabled={!!progress || error === NOT_MIGRATED} onClick={() => input.current?.click()} className="shrink-0 whitespace-nowrap">
             {progress || '+ Add photos'}
           </Button>
           <input
@@ -321,7 +323,13 @@ function SlotManager({ slot }: { slot: Slot }) {
       {photos === undefined ? (
         <p className="py-10 text-center text-sm text-muted">Loading photos…</p>
       ) : photos.length === 0 ? (
-        error !== NOT_MIGRATED && <p className="py-10 text-center text-sm text-muted">No photos here yet. This part of the site is hidden until you add some.</p>
+        error !== NOT_MIGRATED && (
+          <p className="py-10 text-center text-sm text-muted">
+            {slot === 'hero_mobile'
+              ? 'No phone photos yet, so phones show the Home hero photos. Add a tall photo to use it on phones.'
+              : 'No photos here yet. This part of the site is hidden until you add some.'}
+          </p>
+        )
       ) : (
         <>
           <p className="mt-6 text-xs text-faint">

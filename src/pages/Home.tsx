@@ -15,7 +15,7 @@ import {
 } from '../data/site'
 import { usePreviousEvents, useSitePhotos, useStayTunedCover } from '../lib/content'
 import { useUpcomingEvent } from '../lib/events'
-import { useCountUp, useCountdown, useInView } from '../lib/hooks'
+import { useCountUp, useCountdown, useInView, useMediaQuery } from '../lib/hooks'
 
 /** The admin's posted run: undefined while loading, null when nothing is posted. */
 type Upcoming = EventSummary | null | undefined
@@ -77,13 +77,20 @@ function CrossfadePhotos({ photos, className }: { photos: Photo[]; className?: s
 }
 
 function Hero({ upcoming }: { upcoming: Upcoming }) {
-  const heroPhotos = useSitePhotos('hero') // edited in Admin → Media
+  // Edited in Admin → Media. Phones get their own (portrait) photos when there are any;
+  // only one set is rendered, so a device never downloads the other set.
+  const wide = useSitePhotos('hero')
+  const tall = useSitePhotos('hero_mobile')
+  const isPhone = useMediaQuery('(max-width: 767px)')
+  const heroPhotos = isPhone && tall.length ? tall : wide
   return (
     // Phones: text at the bottom, under the photo. Wider screens: centred over it.
     <section className="relative flex min-h-screen-640 items-end justify-center overflow-hidden bg-band pb-24 pt-32 md:min-h-screen-760 md:items-center md:py-32">
       <CrossfadePhotos photos={heroPhotos} />
       {/* Even 20% white veil over the whole photo (no centre glow), so faces stay clear. */}
       <PhotoVeil />
+      {/* A light shade behind the white menu bar, so it stays readable over bright sky. */}
+      <div aria-hidden="true" className="absolute inset-x-0 top-0 h-36 bg-gradient-to-b from-black/45 to-transparent" />
       {/* Phones: the title sits low on the photo, so darken just the bottom for the white text. */}
       <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[60%] bg-gradient-to-t from-black/60 via-black/25 to-transparent md:hidden" />
       {/* White text over the photos; the soft shadow keeps it readable on light walls and sky. */}

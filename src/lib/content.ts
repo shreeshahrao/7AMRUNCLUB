@@ -18,10 +18,15 @@ import { newId } from './uuid'
 // previous_events tables). The bundled lists in data/site.ts are the fallback
 // for before the site_content migration, or when Supabase can't be reached.
 
-export type Slot = 'hero' | 'home_carousel' | 'gallery_carousel' | 'gallery' | 'login'
+export type Slot = 'hero' | 'hero_mobile' | 'home_carousel' | 'gallery_carousel' | 'gallery' | 'login'
 
 export const SLOTS: { key: Slot; label: string; where: string }[] = [
-  { key: 'hero', label: 'Home hero', where: 'Full-screen photos behind "7AM Run Club" at the top of Home' },
+  { key: 'hero', label: 'Home hero', where: 'Full-screen photos behind "7AM Run Club" at the top of Home (tablets and computers)' },
+  {
+    key: 'hero_mobile',
+    label: 'Home hero (phones)',
+    where: 'The same top-of-Home photos, on phones only. Tall (portrait) photos fit best. Leave empty and phones use the Home hero photos.',
+  },
   { key: 'home_carousel', label: 'Home carousel', where: 'The "Caught mid-stride" slider on Home' },
   { key: 'gallery_carousel', label: 'Gallery carousel', where: 'The large slider at the top of Gallery' },
   { key: 'gallery', label: 'Gallery', where: 'The photo grid on Gallery' },
@@ -30,6 +35,7 @@ export const SLOTS: { key: Slot; label: string; where: string }[] = [
 
 const BUNDLED: Record<Slot, Photo[]> = {
   hero: heroPhotos,
+  hero_mobile: [], // none bundled: phones fall back to the Home hero photos
   home_carousel: homeCarousel,
   gallery_carousel: galleryCarousel,
   gallery: galleryPhotos,
