@@ -41,13 +41,28 @@ const PREVIEW: Record<Slot, string> = {
   login: 'aspect-[4/5]',
 }
 
-const FOCUS = [
-  { label: 'Top', value: 'center top' },
-  { label: 'Upper', value: 'center 30%' },
-  { label: 'Middle', value: 'center' },
-  { label: 'Lower', value: 'center 70%' },
-  { label: 'Bottom', value: 'center bottom' },
+// Which part of a photo stays in view when it's cropped. A wide photo in a wide frame is
+// trimmed top/bottom (pick up–down); a tall photo on a phone is trimmed left/right (pick
+// across). Stored as one CSS object-position, "<across> <up-down>", e.g. "left 30%".
+const FOCUS_X = [
+  { label: 'Left', value: 'left' },
+  { label: 'Centre', value: 'center' },
+  { label: 'Right', value: 'right' },
 ]
+const FOCUS_Y = [
+  { label: 'Top', value: 'top' },
+  { label: 'Upper', value: '30%' },
+  { label: 'Middle', value: 'center' },
+  { label: 'Lower', value: '70%' },
+  { label: 'Bottom', value: 'bottom' },
+]
+/** "center" → {center, center}; "center top" → {center, top}; "left 30%" → {left, 30%}. */
+function splitFocus(position: string) {
+  const [x = 'center', y = 'center'] = position.trim().split(/\s+/)
+  return { x, y }
+}
+/** Back to one value; plain "center" when both are centred, as photos are stored by default. */
+const joinFocus = (x: string, y: string) => (x === 'center' && y === 'center' ? 'center' : `${x} ${y}`)
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const NOT_MIGRATED = "Media isn't connected to the database yet. Run the site_content migration in Supabase, then reload."
@@ -164,22 +179,33 @@ function PhotoCard({
           onChange={(e) => setAlt(e.target.value)}
           className="h-11 w-full rounded-lg bg-band px-4 text-sm outline-none placeholder:text-faint focus:ring-2 focus:ring-ink/60"
         />
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-faint">Focus</span>
-          {FOCUS.map((f) => (
-            <button
-              key={f.value}
-              type="button"
-              onClick={() => setPosition(f.value)}
-              className={cx(
-                'rounded-full border px-3 py-1 transition-colors',
-                position === f.value ? 'border-ink bg-ink text-page' : 'border-line hover:bg-pill',
-              )}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
+        {(
+          [
+            ['Keep side', FOCUS_X, 'x'],
+            ['Keep height', FOCUS_Y, 'y'],
+          ] as const
+        ).map(([title, options, axis]) => {
+          const focus = splitFocus(position)
+          return (
+            <div key={axis} className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="w-[74px] shrink-0 text-faint">{title}</span>
+              {options.map((f) => (
+                <button
+                  key={f.value}
+                  type="button"
+                  aria-pressed={focus[axis] === f.value}
+                  onClick={() => setPosition(axis === 'x' ? joinFocus(f.value, focus.y) : joinFocus(focus.x, f.value))}
+                  className={cx(
+                    'rounded-full border px-3 py-1 transition-colors',
+                    focus[axis] === f.value ? 'border-ink bg-ink text-page' : 'border-line hover:bg-pill',
+                  )}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          )
+        })}
         {carousel && (
           <label className="flex cursor-pointer items-center gap-2 text-xs">
             <input
