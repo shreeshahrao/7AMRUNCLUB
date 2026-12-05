@@ -47,7 +47,8 @@ function PoweredBySketchXFlow() {
       href="https://sketchxflow.com"
       target="_blank"
       rel="noopener"
-      className="mt-10 flex items-center justify-between gap-4 rounded-xl border border-line px-5 py-4 transition-colors hover:bg-band"
+      // Wraps when narrow, so the button drops under the name instead of spilling out.
+      className="group mt-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-xl border border-line px-5 py-4 transition-colors hover:bg-band"
     >
       <span className="flex items-center gap-3">
         <svg width="26" height="28" viewBox="9 2 52 56" fill="none" aria-hidden="true" className="shrink-0">
@@ -63,7 +64,10 @@ function PoweredBySketchXFlow() {
           <span className="block text-[16px] font-semibold tracking-tight text-ink">SketchXFlow</span>
         </span>
       </span>
-      <span className="text-[13px] font-normal text-faint">Build your website →</span>
+      {/* Looks like a button so it reads as something to tap; the whole card is the link. */}
+      <span className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-ink px-4 text-[13px] font-medium text-page transition-transform group-hover:-translate-y-0.5">
+        Build your website <span aria-hidden="true">→</span>
+      </span>
     </a>
   )
 }
