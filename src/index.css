@@ -78,12 +78,11 @@
   }
 }
 
-/* The photo banner above the Login form on phones: 42% of the screen (desktop resets it). */
-/* Phone login banner: short enough that the sign-in and SketchXFlow card fit on the first screen. */
+/* Phone login banner (desktop resets it): short enough that the sign-in and SketchXFlow card fit on the first screen. */
 @utility min-h-photo-banner {
-  min-height: 30vh;
+  min-height: 27vh;
   @supports (height: 100svh) {
-    min-height: 30svh;
+    min-height: 27svh;
   }
 }
 
