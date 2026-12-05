@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { InviteBanner } from '../components/InviteBanner'
 import { RacePass, RegisteredCover, useMyEntry } from '../components/RacePass'
+import { SketchXFlowBand } from '../components/SketchXFlowCredit'
 import { Footer, Nav } from '../components/SiteChrome'
 import { ButtonLink, Chip, PhotoVeil, Reveal, SectionHeader, cx } from '../components/ui'
 import {
@@ -525,6 +526,10 @@ export default function Home() {
       <main>
         <Hero upcoming={upcoming} />
         <Moments />
+        {/* Builder credit mid-page, on the same white as Moments above it. */}
+        <section className="bg-page pb-16 md:pb-28">
+          <SketchXFlowBand />
+        </section>
         <PreviousEvents />
         <UpcomingEvent upcoming={upcoming} />
       </main>

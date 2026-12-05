@@ -2,6 +2,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { RacePass, RegisteredCover } from '../components/RacePass'
+import { SketchXFlowBand } from '../components/SketchXFlowCredit'
 import { Footer, Nav } from '../components/SiteChrome'
 import { FormBanner, PhoneField, TextField } from '../components/forms'
 import { Button, ButtonLink, MapLink, PageHeaderBand, PhotoVeil, cx } from '../components/ui'
@@ -582,6 +583,8 @@ function RegistrationForm({ event }: { event: EventSummary }) {
             </div>
           </div>
           {/* Outside the grid above, so the sticky event card stops before it instead of sliding over it. */}
+          {/* Builder credit between the registration cards and "Stay in the loop". */}
+          <SketchXFlowBand className="mt-6" />
           <div className="container-site mt-6">
             <StayInTheLoop locked={locked} />
           </div>

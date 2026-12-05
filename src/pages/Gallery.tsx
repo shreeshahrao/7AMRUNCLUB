@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Footer, Nav } from '../components/SiteChrome'
+import { SketchXFlowCard } from '../components/SketchXFlowCredit'
 import { PageHeaderBand, PhotoVeil, Reveal, cx } from '../components/ui'
 import { type Photo } from '../data/site'
 import { useSitePhotoState, useSitePhotos } from '../lib/content'
@@ -180,6 +181,8 @@ export default function Gallery() {
         <section className="bg-page py-16">
           <div className="container-site">
             <GalleryCarousel photos={galleryCarousel} onOpen={(i) => setOpen(i)} />
+            {/* Builder credit between the carousel and the grid. */}
+            <SketchXFlowCard className="mx-auto mt-10 max-w-[560px] md:mt-16" />
             {galleryLoading ? (
               <div aria-busy="true" className="mt-10 grid grid-cols-2 gap-4 md:mt-16 md:grid-cols-3 md:gap-6">
                 {[0, 1, 2, 3, 4, 5].map((i) => (

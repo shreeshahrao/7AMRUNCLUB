@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ProfileDialog, initialsOf } from '../components/ProfileDialog'
 import { Footer, Nav } from '../components/SiteChrome'
+import { SketchXFlowBand } from '../components/SketchXFlowCredit'
 import { ButtonLink, Reveal, cx } from '../components/ui'
 import { formatLongDate, formatPhone, type Status } from '../data/site'
 import { signOut } from '../lib/auth'
@@ -177,6 +178,11 @@ export default function Profile() {
             <StatTile label="Runs completed" value={runsDone} start={inView} />
             <StatTile label="Total km · verified runs" value={eventKm} suffix=" km" start={inView} />
           </div>
+        </section>
+
+        {/* Builder credit between the runner card and their registrations, on the same white. */}
+        <section className="bg-page pb-10 md:pb-16">
+          <SketchXFlowBand />
         </section>
 
         {/* 03 · My registrations */}
