@@ -14,6 +14,7 @@ import {
   fetchAdminEvents,
   fetchInvites,
   fetchRegistrants,
+  resetRegistration,
   revokeInvite,
   searchRunners,
   setRegistrationStatus,
@@ -785,7 +786,24 @@ function RunnerAvatar({ name, src, size = 40 }: { name: string; src: string | nu
   )
 }
 
-function ProofViewer({ reg, feeInr, onClose, onSet }: { reg: AdminRegistrant; feeInr: number; onClose: () => void; onSet: (s: Status) => void }) {
+function ProofViewer({
+  reg,
+  feeInr,
+  onClose,
+  onSet,
+  onReset,
+}: {
+  reg: AdminRegistrant
+  feeInr: number
+  onClose: () => void
+  onSet: (s: Status) => void
+  /** Deletes the registration so the runner can register again; resolves false if it failed. */
+  onReset: () => Promise<boolean>
+}) {
+  const [confirming, setConfirming] = useState(false)
+  const [resetting, setResetting] = useState(false)
+  const [resetError, setResetError] = useState('')
+  const firstName = reg.name.trim().split(/\s+/)[0]
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/80 p-8" onClick={onClose}>
       <div className="flex max-h-full w-full max-w-4xl gap-8 rounded-2xl bg-page p-8" onClick={(e) => e.stopPropagation()}>
@@ -806,20 +824,53 @@ function ProofViewer({ reg, feeInr, onClose, onSet }: { reg: AdminRegistrant; fe
           <div className="mt-4">
             <StatusChip status={reg.status} />
           </div>
-          <div className="mt-auto flex gap-3">
-            {/* Like the table row: the decision buttons only while it's still pending. */}
-            {reg.status === 'pending' && (
-              <>
-                <Button onClick={() => onSet('verified')}>✓ Verify</Button>
-                <Button variant="outline" onClick={() => onSet('rejected')}>
-                  ✕ Reject
+          {confirming ? (
+            // Reset deletes the registration and its screenshot, so ask once more.
+            <div className="mt-auto rounded-xl border border-line p-5">
+              <p className="text-[15px]">Reset {reg.name}'s registration?</p>
+              <p className="mt-1 text-sm text-muted">
+                It's removed along with the payment screenshot, so {firstName} can register for this run again.
+              </p>
+              {resetError && <p role="alert" className="mt-2 text-sm text-[#dc2626]">! {resetError}</p>}
+              <div className="mt-4 flex gap-3">
+                <Button
+                  disabled={resetting}
+                  onClick={async () => {
+                    setResetting(true)
+                    setResetError('')
+                    if (!(await onReset())) {
+                      setResetting(false)
+                      setResetError("Couldn't reset it. Check your internet and try again.")
+                    }
+                  }}
+                >
+                  {resetting ? 'Resetting…' : 'Yes, reset'}
                 </Button>
-              </>
-            )}
-            <button type="button" onClick={onClose} className="ml-auto text-sm text-muted underline underline-offset-4">
-              Close
-            </button>
-          </div>
+                <Button variant="outline" disabled={resetting} onClick={() => (setConfirming(false), setResetError(''))}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-auto flex flex-wrap items-center gap-3">
+              {/* Like the table row: the decision buttons only while it's still pending. */}
+              {reg.status === 'pending' && (
+                <>
+                  <Button onClick={() => onSet('verified')}>✓ Verify</Button>
+                  <Button variant="outline" onClick={() => onSet('rejected')}>
+                    ✕ Reject
+                  </Button>
+                </>
+              )}
+              {/* Undo a wrong registration (or a wrong call on it): the runner registers afresh. */}
+              <Button variant="outline" onClick={() => setConfirming(true)}>
+                ↺ Reset registration
+              </Button>
+              <button type="button" onClick={onClose} className="ml-auto text-sm text-muted underline underline-offset-4">
+                Close
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -1062,7 +1113,20 @@ function RegistrationsTab() {
       {rows !== undefined && all.length === 0 && !loadError && <p className="py-10 text-center text-sm text-muted">No one has registered for this run yet.</p>}
       {all.length > 0 && shown.length === 0 && <p className="py-10 text-center text-sm text-muted">No registrations match.</p>}
       {viewing && (
-        <ProofViewer reg={viewing} feeInr={event?.feeInr ?? 0} onClose={() => setViewing(null)} onSet={(s) => setStatus(viewing.id, s)} />
+        <ProofViewer
+          key={viewing.id}
+          reg={viewing}
+          feeInr={event?.feeInr ?? 0}
+          onClose={() => setViewing(null)}
+          onSet={(s) => setStatus(viewing.id, s)}
+          onReset={async () => {
+            const id = viewing.id
+            if (!(await resetRegistration(id))) return false
+            setRows((rs) => rs?.filter((r) => r.id !== id))
+            setViewing(null)
+            return true
+          }}
+        />
       )}
     </Card>
   )

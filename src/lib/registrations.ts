@@ -356,6 +356,19 @@ export async function deleteEvent(ev: AdminEventOption): Promise<{ ok: true } | 
   return { ok: true }
 }
 
+/**
+ * Admin only (RLS "registrations: admin deletes"): removes one runner's registration and its
+ * payment screenshot so they can register for the run again, e.g. after a wrong distance or
+ * screenshot. `.select()` confirms a row really went (RLS would otherwise fail silently).
+ */
+export async function resetRegistration(id: string): Promise<boolean> {
+  const { data, error } = await supabase.from('registrations').delete().eq('id', id).select('payment_path')
+  if (error || !data?.length) return false
+  const path = data[0].payment_path as string | null
+  if (path) await supabase.storage.from('payment-proofs').remove([path]) // a leftover file is harmless
+  return true
+}
+
 /** Deletes a link so it stops working; used ones are kept as a record. */
 export async function revokeInvite(id: string) {
   const { error } = await supabase.from('registration_invites').delete().eq('id', id).is('used_at', null)

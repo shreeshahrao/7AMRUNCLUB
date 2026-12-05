@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { InviteBanner } from '../components/InviteBanner'
+import { RacePass, RegisteredCover, useMyEntry } from '../components/RacePass'
 import { Footer, Nav } from '../components/SiteChrome'
 import { ButtonLink, Chip, PhotoVeil, Reveal, SectionHeader, cx } from '../components/ui'
 import {
@@ -16,6 +17,8 @@ import {
 import { usePreviousEvents, useSitePhotos, useStayTunedCover } from '../lib/content'
 import { useUpcomingEvent } from '../lib/events'
 import { useCountUp, useCountdown, useInView, useMediaQuery } from '../lib/hooks'
+import type { MyEntry } from '../lib/registrations'
+import { useSession } from '../lib/session'
 
 /** The admin's posted run: undefined while loading, null when nothing is posted. */
 type Upcoming = EventSummary | null | undefined
@@ -337,9 +340,41 @@ function UpcomingEvent({ upcoming }: { upcoming: Upcoming }) {
     <section id="upcoming" className="bg-page py-16 md:py-28">
       <div className="container-site">
         <SectionHeader eyebrow="03 · Upcoming Event" title={upcoming.title} />
-        <NextRunCard e={upcoming} />
+        <NextRunOrPass e={upcoming} />
       </div>
     </section>
+  )
+}
+
+/** Registered runners see their race pass (as on Register); everyone else the run and Register Now. */
+function NextRunOrPass({ e }: { e: EventSummary }) {
+  const session = useSession()
+  const entry = useMyEntry(session?.uid, e.id)
+  if (!entry) return <NextRunCard e={e} />
+  return <RegisteredRunCard e={e} entry={entry} firstName={session?.name.trim().split(/\s+/)[0] ?? ''} />
+}
+
+function RegisteredRunCard({ e, entry, firstName }: { e: EventSummary; entry: MyEntry; firstName: string }) {
+  const countdown = useCountdown(startsAt(e))
+  return (
+    <Reveal className="grid grid-cols-12 items-stretch gap-6">
+      <div className="col-span-12 md:col-span-5">
+        <RegisteredCover event={e} />
+      </div>
+      <div className="relative col-span-12 flex flex-col justify-center overflow-hidden rounded-2xl bg-ink p-6 text-page md:col-span-7 md:p-10">
+        <RacePass
+          event={e}
+          km={entry.km}
+          status={entry.status}
+          free={e.feeInr === 0}
+          already={false}
+          firstName={firstName}
+          countdown={countdown.label}
+          notch="bg-page"
+          showHome={false}
+        />
+      </div>
+    </Reveal>
   )
 }
 
