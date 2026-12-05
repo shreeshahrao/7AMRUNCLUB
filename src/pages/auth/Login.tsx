@@ -35,6 +35,35 @@ export default function Login() {
         />
       </div>
       <GoogleButton returnTo={`/login${next ? `?next=${encodeURIComponent(next)}` : ''}`} />
+      <PoweredBySketchXFlow />
     </AuthLayout>
+  )
+}
+
+/** Credit for the site's builder and host. The mark is SketchXFlow's own (from sketchxflow.com), so it keeps its orange. */
+function PoweredBySketchXFlow() {
+  return (
+    <a
+      href="https://sketchxflow.com"
+      target="_blank"
+      rel="noopener"
+      className="mt-10 flex items-center justify-between gap-4 rounded-xl border border-line px-5 py-4 transition-colors hover:bg-band"
+    >
+      <span className="flex items-center gap-3">
+        <svg width="26" height="28" viewBox="9 2 52 56" fill="none" aria-hidden="true" className="shrink-0">
+          <path
+            d="M26 5 L40 25 L26 39 L12 25 Z M24.9 23.79 A3 3 0 1 1 27.1 23.79 L27.1 37.9 L24.9 37.9 Z"
+            fill="#0A0A0B"
+            fillRule="evenodd"
+          />
+          <path d="M26 43 C 30 53, 40 55, 44 49 C 48 43, 54 45, 58 51" stroke="#BF3A1B" strokeWidth="5.5" strokeLinecap="round" />
+        </svg>
+        <span className="text-left leading-tight">
+          <span className="block text-[11px] uppercase tracking-[0.18em] text-faint">Powered by</span>
+          <span className="block text-[16px] font-semibold tracking-tight text-ink">SketchXFlow</span>
+        </span>
+      </span>
+      <span className="text-[13px] font-normal text-faint">Build your website →</span>
+    </a>
   )
 }

@@ -807,10 +807,15 @@ function ProofViewer({ reg, feeInr, onClose, onSet }: { reg: AdminRegistrant; fe
             <StatusChip status={reg.status} />
           </div>
           <div className="mt-auto flex gap-3">
-            <Button onClick={() => onSet('verified')}>✓ Verify</Button>
-            <Button variant="outline" onClick={() => onSet('rejected')}>
-              ✕ Reject
-            </Button>
+            {/* Like the table row: the decision buttons only while it's still pending. */}
+            {reg.status === 'pending' && (
+              <>
+                <Button onClick={() => onSet('verified')}>✓ Verify</Button>
+                <Button variant="outline" onClick={() => onSet('rejected')}>
+                  ✕ Reject
+                </Button>
+              </>
+            )}
             <button type="button" onClick={onClose} className="ml-auto text-sm text-muted underline underline-offset-4">
               Close
             </button>

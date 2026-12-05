@@ -159,13 +159,25 @@ function RacePass({
           ? { text: 'Free entry', cls: 'border border-page/30 text-page', dot: 'bg-page' }
           : { text: 'Payment under review', cls: 'border border-page/30 text-page', dot: 'bg-page animate-pulse' }
   const note =
-    status === 'verified'
-      ? 'Your spot is confirmed. See you at the start line.'
-      : status === 'rejected'
-        ? "We couldn't match your payment. Contact the organiser on WhatsApp."
-        : free
-          ? 'Free run · no payment needed.'
-          : "We're checking your payment screenshot. This page updates once it's verified."
+    status === 'rejected'
+      ? "We couldn't match your payment. Contact the organiser on WhatsApp."
+      : status === 'verified' || free
+        ? 'See you at the start line.'
+        : "Your spot is confirmed once your payment is verified."
+  // "You're in" only once the spot is really theirs: a verified payment, or a free run.
+  const confirmed = status === 'verified' || (free && status !== 'rejected')
+  const name = firstName ? `, ${firstName}` : ''
+  const heading = confirmed ? `You're in${name}.` : status === 'rejected' ? `Payment not accepted${name}.` : `Almost there${name}.`
+  const lead = confirmed
+    ? already
+      ? "You're already registered for"
+      : "You're registered for"
+    : status === 'rejected'
+      ? 'Your registration for'
+      : already
+        ? "You've already registered for"
+        : "We've received your registration for"
+  const leadEnd = status === 'rejected' && !confirmed ? " isn't confirmed yet." : '.'
   const details = [
     { label: 'Distance', value: km ? `${km} KM` : '—' },
     { label: 'Date', value: formatDay(event.date) },
@@ -189,10 +201,10 @@ function RacePass({
       </div>
 
       <h2 className="relative mt-8 text-[40px] font-light leading-[1.05] md:text-[52px]">
-        You're in{firstName ? `, ${firstName}` : ''}.
+        {heading}
       </h2>
       <p className="relative mt-3 text-[15px] text-page/70">
-        {already ? "You're already registered for" : "You're registered for"} <span className="text-page">{event.title}</span>. {note}
+        {lead} <span className="text-page">{event.title}</span>{leadEnd} {note}
       </p>
 
       {/* Ticket stub: a perforated line with notches cut into the card's edges. */}
