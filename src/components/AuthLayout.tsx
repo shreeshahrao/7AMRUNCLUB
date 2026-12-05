@@ -80,8 +80,8 @@ export function AuthLayout({
 }) {
   const panel = <PhotoPanel photos={photos} wordmark={wordmark} subline={subline} tag={tag} />
   const form = (
-    <div className="relative flex items-center justify-center bg-page px-6 pb-16 pt-24 md:px-12 md:py-24">
-      <Link to="/" className="absolute left-1/2 top-10 -translate-x-1/2 font-display text-[15px] font-semibold tracking-[0.08em] hover:opacity-70">
+    <div className="relative flex items-center justify-center bg-page px-6 pb-12 pt-20 md:px-12 md:py-24">
+      <Link to="/" className="absolute left-1/2 top-7 -translate-x-1/2 md:top-10 font-display text-[15px] font-semibold tracking-[0.08em] hover:opacity-70">
         7AMRUNCLUB
       </Link>
       {topRight && <div className="absolute right-6 top-10 md:right-12">{topRight}</div>}
@@ -118,7 +118,7 @@ export function AuthLayout({
 /** Heading + sub-text block that every account form starts with. */
 export function FormIntro({ eyebrow, title, sub }: { eyebrow?: string; title: string; sub?: string }) {
   return (
-    <div className="mb-10 animate-rise">
+    <div className="mb-7 animate-rise md:mb-10">
       {eyebrow && <p className="eyebrow mb-3 text-faint">{eyebrow}</p>}
       <h1 tabIndex={-1} className="text-3xl font-light leading-[1.2] tracking-[-0.02em] outline-none">
         {title}

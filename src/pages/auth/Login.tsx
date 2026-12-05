@@ -27,7 +27,7 @@ export default function Login() {
 
   return (
     <AuthLayout photos={loginPhotos} wordmark="7AM Run Club" subline="Every run starts at 7.">
-      <div className="mt-12 text-center">
+      <div className="mt-6 text-center md:mt-12">
         <FormIntro
           eyebrow="Run · Meet · Connect"
           title="Welcome back"
@@ -48,7 +48,7 @@ function PoweredBySketchXFlow() {
       target="_blank"
       rel="noopener"
       // Wraps when narrow, so the button drops under the name instead of spilling out.
-      className="group mt-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-xl border border-line px-5 py-4 transition-colors hover:bg-band"
+      className="group mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-3 rounded-xl border border-line px-4 py-3.5 transition-colors hover:bg-band md:mt-10 md:gap-x-4 md:px-5 md:py-4"
     >
       <span className="flex items-center gap-3">
         <svg width="26" height="28" viewBox="9 2 52 56" fill="none" aria-hidden="true" className="shrink-0">
@@ -66,7 +66,10 @@ function PoweredBySketchXFlow() {
       </span>
       {/* Looks like a button so it reads as something to tap; the whole card is the link. */}
       <span className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-ink px-4 text-[13px] font-medium text-page transition-transform group-hover:-translate-y-0.5">
-        Build your website <span aria-hidden="true">→</span>
+        {/* Shorter on phones keeps the card one row, so it fits on the first screen. */}
+        <span className="sm:hidden">Build yours</span>
+        <span className="hidden sm:inline">Build your website</span>
+        <span aria-hidden="true">→</span>
       </span>
     </a>
   )
