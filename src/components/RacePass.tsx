@@ -92,9 +92,9 @@ export function RacePass({
       ? "We couldn't match your payment. Contact the organiser on WhatsApp."
       : status === 'verified' || free
         ? 'See you at the start line.'
-        : // The send-confirmation email goes out when an admin verifies the payment. Naming the sender
-          // helps runners find it; Gmail often files a new sender under Spam or Promotions.
-          "We're checking your payment now. Once it's verified, your confirmation email will come from 7amrunclubmangalore@gmail.com. Can't find it? Look in Spam or Promotions and mark it \"Not spam\". Still nothing? Message the organiser on WhatsApp."
+        : // The send-confirmation email goes out when an admin verifies the payment; Gmail often files a
+          // new sender under Spam or Promotions.
+          "We're checking your payment now. Once it's verified, we'll send you a confirmation email. Can't find it? Look in Spam or Promotions and mark it \"Not spam\". Still nothing? Message the organiser on WhatsApp."
   // "You're in" only once the spot is really theirs: a verified payment, or a free run.
   const confirmed = status === 'verified' || (free && status !== 'rejected')
   const name = firstName ? `, ${firstName}` : ''
