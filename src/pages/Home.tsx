@@ -159,7 +159,7 @@ function Moments() {
   if (n === 0) return null
   const pad = (v: number) => String(v).padStart(2, '0')
   return (
-    <section id="moments" className="bg-page py-16 md:py-28">
+    <section id="moments" className="bg-page pt-16 md:pt-28">
       <div className="container-site">
         <SectionHeader
           eyebrow="01 · Moments"

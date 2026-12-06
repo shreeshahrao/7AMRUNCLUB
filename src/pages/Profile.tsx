@@ -102,7 +102,7 @@ export default function Profile() {
         </section>
 
         {/* 02 · Details */}
-        <section className="bg-page py-10 md:py-16">
+        <section className="bg-page pt-10 md:pt-16">
           {/* Runner ID card: identity on the dark panel, contact details as tiles. Stacked on phones. */}
           <div className="container-site grid grid-cols-12 gap-6">
             <div className="relative col-span-12 flex flex-col overflow-hidden rounded-2xl bg-ink p-6 text-page md:col-span-4 md:p-8">
