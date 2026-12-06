@@ -160,7 +160,7 @@ function StayTuned() {
       </div>
       <div className="col-span-12 flex flex-col p-6 md:col-span-7 md:p-10">
         <p className="font-display text-[28px] font-semibold leading-tight">Stay Tuned for Upcoming Events</p>
-        <p className="mt-2 text-[15px] text-muted">The next run will be announced here soon. Every run starts at 7.</p>
+        <p className="mt-2 text-[15px] text-muted">The next run will be announced here soon. Keep an eye on this page.</p>
         <div className="mt-8 flex flex-col gap-1 rounded-lg bg-band px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="font-display text-[15px] font-semibold">Registrations open when the run is posted</p>
           <p className="text-xs uppercase tracking-[0.12em] text-faint">Coming soon</p>

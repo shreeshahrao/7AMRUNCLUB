@@ -32,7 +32,7 @@ export default function Login() {
         <FormIntro
           eyebrow="Run · Meet · Connect"
           title="Welcome back"
-          sub="Sign in, grab your spot and be at the start line by 7."
+          sub="Sign in to grab your spot for the next run."
         />
       </div>
       <GoogleButton returnTo={`/login${next ? `?next=${encodeURIComponent(next)}` : ''}`} />
