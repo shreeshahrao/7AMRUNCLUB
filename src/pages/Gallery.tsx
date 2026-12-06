@@ -183,7 +183,7 @@ export default function Gallery() {
             <GalleryCarousel photos={galleryCarousel} onOpen={(i) => setOpen(i)} />
           </div>
           {/* Builder credit between the carousel and the grid, outside the container so it runs edge to edge. */}
-          <SketchXFlowBand />
+          <SketchXFlowBand className="mt-10 md:mt-16" />
           <div className="container-site">
             {galleryLoading ? (
               <div aria-busy="true" className="mt-10 grid grid-cols-2 gap-4 md:mt-16 md:grid-cols-3 md:gap-6">

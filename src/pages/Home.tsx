@@ -526,9 +526,9 @@ export default function Home() {
       <main>
         <Hero upcoming={upcoming} />
         <Moments />
-        {/* Builder credit mid-page, on the same white as Moments above it. */}
-        <section className="bg-page pb-16 md:pb-28">
-          <SketchXFlowBand />
+        {/* Builder credit mid-page: space above on Moments' white, flush against the grey Previous Events below. */}
+        <section className="bg-page pt-10 md:pt-16">
+          <SketchXFlowBand className="border-b" />
         </section>
         <PreviousEvents />
         <UpcomingEvent upcoming={upcoming} />

@@ -584,7 +584,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
           </div>
           {/* Outside the grid above, so the sticky event card stops before it instead of sliding over it. */}
           {/* Builder credit between the registration cards and "Stay in the loop". */}
-          <SketchXFlowBand />
+          <SketchXFlowBand className="mt-6 border-y md:mt-10" />
           <div className="container-site mt-6">
             <StayInTheLoop locked={locked} />
           </div>

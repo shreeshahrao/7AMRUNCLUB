@@ -180,9 +180,9 @@ export default function Profile() {
           </div>
         </section>
 
-        {/* Builder credit between the runner card and their registrations, on the same white. */}
-        <section className="bg-page pb-10 md:pb-16">
-          <SketchXFlowBand />
+        {/* Builder credit: space above on the white, flush against the grey registrations section below. */}
+        <section className="bg-page pt-10 md:pt-16">
+          <SketchXFlowBand className="border-b" />
         </section>
 
         {/* 03 · My registrations */}

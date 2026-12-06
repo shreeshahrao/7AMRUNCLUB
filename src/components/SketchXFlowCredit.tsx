@@ -69,7 +69,8 @@ export function SketchXFlowCard({ className }: { className?: string }) {
 /**
  * The other pages' credit: a slim grey strip running edge to edge, linking to sketchxflow.com.
  * From md up it is one row (credit left, tagline centre, button right); on phones it stacks centred.
- * Place it directly in a full-width section, not inside container-site.
+ * Place it directly in a full-width section, not inside container-site. No border of its own:
+ * pages add a line (border-t / border-b) only on an edge where the strip meets another grey area.
  */
 export function SketchXFlowBand({ className }: { className?: string }) {
   return (
@@ -77,7 +78,7 @@ export function SketchXFlowBand({ className }: { className?: string }) {
       href="https://sketchxflow.com"
       target="_blank"
       rel="noopener"
-      className={cx('group block w-full border-y border-line bg-band transition-colors hover:bg-pill', className)}
+      className={cx('group block w-full border-line bg-band transition-colors hover:bg-pill', className)}
     >
       <span className="container-site flex flex-col items-center gap-2.5 py-4 text-center md:flex-row md:justify-between md:gap-8 md:py-3.5">
         <PoweredBy />
