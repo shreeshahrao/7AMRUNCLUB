@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react'
 import { cx } from './ui'
 
 /** SketchXFlow's own mark (from sketchxflow.com), so it keeps its orange. */
@@ -40,28 +39,19 @@ function BuildYours() {
   )
 }
 
-// A design-canvas dot grid on light grey, so the card never reads as an empty box.
-const canvas: CSSProperties = {
-  backgroundColor: '#f2f2f2',
-  backgroundImage: 'radial-gradient(circle, rgba(43, 43, 43, 0.14) 1px, transparent 1.3px)',
-  backgroundSize: '16px 16px',
-}
-
-/** Login's credit: a card with three lines everywhere; the whole card links to sketchxflow.com. */
+/** Login's credit: a bordered card with three lines everywhere; the whole card links to sketchxflow.com. */
 export function SketchXFlowCard({ className }: { className?: string }) {
   return (
     <a
       href="https://sketchxflow.com"
       target="_blank"
       rel="noopener"
-      style={canvas}
       className={cx(
-        'group flex flex-col gap-2.5 rounded-xl border border-line px-4 py-3.5 transition-colors hover:border-ink/40 md:px-5',
+        'group flex flex-col gap-2.5 rounded-xl border border-line bg-page px-4 py-3.5 transition-colors hover:bg-band md:px-5',
         className,
       )}
     >
-      {/* Centred as a group so it lines up with the centred button below. */}
-      <span className="flex min-w-0 items-center justify-center gap-3">
+      <span className="flex min-w-0 items-center gap-3">
         <Mark className="shrink-0" />
         <span className="min-w-0 text-left leading-tight">
           <span className="block whitespace-nowrap">
