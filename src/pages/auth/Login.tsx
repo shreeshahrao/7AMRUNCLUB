@@ -27,7 +27,7 @@ export default function Login() {
   }, [session, next, navigate])
 
   return (
-    <AuthLayout photos={loginPhotos} wordmark="7AM Run Club" subline="Every run starts at 7.">
+    <AuthLayout photos={loginPhotos} wordmark="7AM Run Club">
       <div className="mt-6 text-center md:mt-12">
         <FormIntro
           eyebrow="Run · Meet · Connect"

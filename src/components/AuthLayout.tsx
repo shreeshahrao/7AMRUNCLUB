@@ -12,7 +12,7 @@ function PhotoPanel({
 }: {
   photos: Photo[]
   wordmark: string
-  subline: ReactNode
+  subline?: ReactNode
   tag?: ReactNode
 }) {
   const [rawActive, setActive] = useState(0)
@@ -43,7 +43,7 @@ function PhotoPanel({
         <p aria-hidden="true" className="origin-left -rotate-[8deg] animate-write font-script text-[60px] leading-none md:text-[64px] lg:text-[88px] xl:text-[112px] 2xl:text-[120px]">
           {wordmark}
         </p>
-        <p className="mt-4 text-[15px] text-page/80 md:mt-8 md:text-[17px]">{subline}</p>
+        {subline && <p className="mt-4 text-[15px] text-page/80 md:mt-8 md:text-[17px]">{subline}</p>}
         <div className="mt-5 flex gap-2" aria-hidden="true">
           {photos.map((p, i) => (
             <span
@@ -72,7 +72,7 @@ export function AuthLayout({
 }: {
   photos: Photo[]
   wordmark: string
-  subline: ReactNode
+  subline?: ReactNode
   tag?: ReactNode
   mirrored?: boolean
   topRight?: ReactNode
