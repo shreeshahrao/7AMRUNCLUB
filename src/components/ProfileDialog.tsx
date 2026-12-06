@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import {
   AVATAR_MAX_BYTES,
   AVATAR_PICK_MAX_BYTES,
@@ -32,7 +33,8 @@ export const initialsOf = (name: string) =>
  * - "edit": from the Profile page; the photo can be changed here (it starts as the
  *   Google photo), and location and emergency contact are optional.
  * - "complete": the one-time step after a first Google sign-in. No photo step (the
- *   Google one is used), everything is required and it can't be dismissed.
+ *   Google one is used), everything is required, it can't be dismissed, and the page behind
+ *   it is locked until it is saved.
  */
 export function ProfileDialog({
   mode,
@@ -95,6 +97,20 @@ export function ProfileDialog({
     return () => window.removeEventListener('keydown', onKey)
   }, [busy, onClose])
 
+  // The mandatory step locks the page behind it: no scrolling, and no clicking or tabbing to its
+  // links (the dialog itself is rendered outside #root, so it stays usable).
+  useEffect(() => {
+    if (!completing) return
+    const root = document.getElementById('root')
+    const overflow = document.body.style.overflow
+    root?.setAttribute('inert', '')
+    document.body.style.overflow = 'hidden'
+    return () => {
+      root?.removeAttribute('inert')
+      document.body.style.overflow = overflow
+    }
+  }, [completing])
+
   const now = new Date()
   const latest = isoDay(new Date(now.getFullYear() - MIN_AGE, now.getMonth(), now.getDate()))
   const earliest = isoDay(new Date(now.getFullYear() - MAX_AGE, now.getMonth(), now.getDate()))
@@ -149,7 +165,7 @@ export function ProfileDialog({
     }
     onSaved()
   }
-  return (
+  const dialog = (
     <div role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title" className="fixed inset-0 z-[200] flex items-center justify-center overflow-y-auto bg-ink/70 p-3 md:p-6">
       <form noValidate onSubmit={save} className="my-auto w-full max-w-[600px] animate-rise rounded-2xl bg-page px-5 py-6 md:px-10 md:py-8">
         <p className="eyebrow text-faint">{completing ? 'One last step' : 'Your details'}</p>
@@ -288,4 +304,6 @@ export function ProfileDialog({
       </form>
     </div>
   )
+  // Outside #root while mandatory, so marking the page inert doesn't also lock the dialog.
+  return completing ? createPortal(dialog, document.body) : dialog
 }

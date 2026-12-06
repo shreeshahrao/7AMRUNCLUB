@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { signInWithGoogle } from '../lib/auth'
-import { useProfileExtras } from '../lib/profile'
-import { needsDetails, reloadSession, useSession } from '../lib/session'
+import { useProfileExtras, type ProfileExtras } from '../lib/profile'
+import { needsDetails, reloadSession, useSession, type Session } from '../lib/session'
 import { ProfileDialog } from './ProfileDialog'
 
 /** Google's own button style (white, grey border, coloured "G"): the one brand exception to the monochrome rule. */
@@ -49,13 +49,24 @@ export function OrDivider() {
 }
 
 /**
- * One-time step after a first Google sign-in: Google gives only name, email and photo,
- * so the club asks for phone, date of birth, location and emergency contact.
+ * Runners must have every detail (phone, date of birth, gender, location, emergency contact);
+ * admins only a phone, as before, since the club's own account has no birthday or gender.
+ */
+function profileIncomplete(session: Session, e: ProfileExtras) {
+  if (needsDetails(session)) return true
+  return session.role !== 'admin' && (!e.dob || !e.gender || !e.location?.trim() || !e.emergencyContact)
+}
+
+/**
+ * Mandatory step after a first Google sign-in: Google gives only name, email and photo,
+ * so the club asks for the rest. It can't be closed and stays on every page until saved.
  */
 export function CompleteProfileGate() {
   const session = useSession()
-  const open = !!session && needsDetails(session)
-  const { extras } = useProfileExtras(open ? session.uid : undefined)
-  if (!open || !extras) return null
-  return <ProfileDialog mode="complete" session={session} extras={extras} onSaved={() => reloadSession()} />
+  // Every signed-in account's details are loaded, not just ones missing a phone, so a runner with
+  // a phone but no date of birth (say) is still stopped here.
+  const { extras, reload } = useProfileExtras(session?.uid)
+  if (!session || !extras || !profileIncomplete(session, extras)) return null
+  // Closes only once the saved details read back complete; both the session and extras reload.
+  return <ProfileDialog mode="complete" session={session} extras={extras} onSaved={() => (reloadSession(), reload())} />
 }
