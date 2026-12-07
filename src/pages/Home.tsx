@@ -295,16 +295,32 @@ function PreviousEvents() {
     return () => io.disconnect()
   }, [previousEvents.length])
 
-  // One card (plus the gap) to the left or right; past either end, wrap to the other end.
+  // Width of one card plus the gap: the distance between two snap points.
+  const cardStep = () => {
+    const el = row.current
+    if (!el || !el.firstElementChild) return 0
+    return (el.firstElementChild as HTMLElement).offsetWidth + parseFloat(getComputedStyle(el).columnGap || '0')
+  }
+
+  // One card to the left or right; past either end, wrap to the other end.
   const step = useCallback((dir: 1 | -1) => {
     const el = row.current
-    if (!el || !el.firstElementChild) return
-    const card = (el.firstElementChild as HTMLElement).offsetWidth + parseFloat(getComputedStyle(el).columnGap || '0')
+    const card = cardStep()
+    if (!el || !card) return
     const end = el.scrollWidth - el.clientWidth
     if (dir === 1 && el.scrollLeft >= end - 4) el.scrollTo({ left: 0, behavior: 'smooth' })
     else if (dir === -1 && el.scrollLeft <= 4) el.scrollTo({ left: end, behavior: 'smooth' })
     else el.scrollBy({ left: dir * card, behavior: 'smooth' })
   }, [])
+
+  // The card in front (phones show it full size and the others smaller); follows every scroll.
+  const [active, setActive] = useState(0)
+  const onScroll = () => {
+    const el = row.current
+    const card = cardStep()
+    if (el && card) setActive(Math.round(el.scrollLeft / card))
+  }
+  const goTo = (i: number) => row.current?.scrollTo({ left: i * cardStep(), behavior: 'smooth' })
 
   const moving = previousEvents.length > 1 && inView && !held && !reduceMotion
   useEffect(() => {
@@ -340,9 +356,20 @@ function PreviousEvents() {
           onTouchEnd={() => window.setTimeout(() => setHeld(false), 4000)}
           onFocus={() => setHeld(true)}
           onBlur={() => setHeld(false)}
+          onScroll={onScroll}
         >
           {previousEvents.map((e, i) => (
-            <div key={`${e.batch}-${e.title}`} className="w-[82%] shrink-0 snap-start sm:w-[calc(50%-12px)] md:w-[calc((100%-48px)/3)]">
+            <div
+              key={`${e.batch}-${e.title}`}
+              // Phones: the card in front is full size; the one peeking in on the right is smaller
+              // and faded, and tapping it slides it to the front. Tablets and up: all the same size.
+              onClick={() => i !== active && goTo(i)}
+              className={cx(
+                'w-[80%] shrink-0 snap-start transition-[scale,opacity] duration-500 ease-out-soft',
+                'sm:w-[calc(50%-12px)] sm:scale-100 sm:cursor-auto sm:opacity-100 md:w-[calc((100%-48px)/3)]',
+                i === active ? 'scale-100' : cx('scale-[0.86] cursor-pointer opacity-60', i > active ? 'origin-left' : 'origin-right'),
+              )}
+            >
               <PreviousEventCard event={e} index={i} />
             </div>
           ))}
