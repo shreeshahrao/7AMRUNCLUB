@@ -92,8 +92,8 @@ function Hero({ upcoming }: { upcoming: Upcoming }) {
     // Phones: text at the bottom, under the photo. Wider screens: centred over it.
     <section className="relative flex min-h-screen-640 items-end justify-center overflow-hidden bg-band pb-24 pt-32 md:min-h-screen-760 md:items-center md:py-32">
       <CrossfadePhotos photos={heroPhotos} />
-      {/* Even 20% white veil over the whole photo (no centre glow), so faces stay clear. */}
-      <PhotoVeil />
+      {/* Even 30% dark layer over the whole photo, so the white title and buttons stand out (replaces the white veil). */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-black/30" />
       {/* A light shade behind the white menu bar, so it stays readable over bright sky. */}
       <div aria-hidden="true" className="absolute inset-x-0 top-0 h-36 bg-gradient-to-b from-black/45 to-transparent" />
       {/* Phones: the title sits low on the photo, so darken just the bottom for the white text. */}
