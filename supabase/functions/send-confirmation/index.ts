@@ -61,7 +61,7 @@ Deno.serve(async (req) => {
     const [{ data: ev }, { data: profile }] = await Promise.all([
       supabase
         .from('events')
-        .select('title, batch_no, event_date, start_time, meeting_point, map_url')
+        .select('title, event_date, start_time, meeting_point, map_url')
         .eq('id', reg.event_id)
         .single(),
       supabase.from('profiles').select('email').eq('id', reg.user_id).maybeSingle(),
@@ -90,11 +90,11 @@ Deno.serve(async (req) => {
 <h1 style="margin:0 0 16px;color:#2b2b2b;font-size:24px">You're in, ${name}!</h1>
 <p style="margin:0 0 20px;color:#555555;font-size:15px;line-height:1.5">Your payment is verified and your spot for <b>${title}</b> is confirmed.</p>
 <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-top:1px solid #ededed;border-bottom:1px solid #ededed;margin-bottom:20px">
-${row('Run', `${title}${ev.batch_no ? ` · Batch ${ev.batch_no}` : ''}`)}
+${row('Run', title)}
 ${row('Date', date)}
 ${row('Start', time)}
 ${row('Distance', `${reg.distance_km} km`)}
-${place ? row('Meet at', `<a href="${esc(map)}" style="color:#2b2b2b">${place}</a>`) : ''}
+${place ? row('Meet at', `${place}<br><a href="${esc(map)}" style="color:#555555;font-size:13px">Open in Google Maps ↗</a>`) : ''}
 </table>
 <p style="margin:0 0 4px;color:#2b2b2b;font-size:15px">See you at the start line by 7.</p>
 <p style="margin:0;color:#8a8a8a;font-size:13px">— Team 7AM Run Club</p>
@@ -102,7 +102,7 @@ ${place ? row('Meet at', `<a href="${esc(map)}" style="color:#2b2b2b">${place}</
 <p style="color:#8a8a8a;font-size:12px;margin:16px 0 0">Instagram: <a href="https://www.instagram.com/7amrunclub/" style="color:#8a8a8a">@7amrunclub</a></p>
 </td></tr></table></body></html>`
 
-    const text = `You're in, ${reg.full_name}!\n\nYour payment is verified and your spot for ${ev.title} is confirmed.\n\nDate: ${date}\nStart: ${time}\nDistance: ${reg.distance_km} km${ev.meeting_point ? `\nMeet at: ${ev.meeting_point} (${map})` : ''}\n\nSee you at the start line by 7.\n— Team 7AM Run Club`
+    const text = `You're in, ${reg.full_name}!\n\nYour payment is verified and your spot for ${ev.title} is confirmed.\n\nDate: ${date}\nStart: ${time}\nDistance: ${reg.distance_km} km${ev.meeting_point ? `\nMeet at: ${ev.meeting_point}\nMap: ${map}` : ''}\n\nSee you at the start line by 7.\n— Team 7AM Run Club`
 
     await transport.sendMail({
       from: `"7AM Run Club" <${GMAIL_USER}>`,
