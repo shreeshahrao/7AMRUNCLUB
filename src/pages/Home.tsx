@@ -276,7 +276,7 @@ function PreviousEventCard({ event, index }: { event: EventSummary; index: numbe
 
 /**
  * "02 · Archive" as a sliding row: one card further every few seconds, back to the start after
- * the last. Swipe on phones, ← → beside the title on wider screens. It holds still while
+ * the last. Swipe, or use ← → beside the title. It holds still while
  * someone is hovering, touching or tabbing through it, while it's off screen, and for people
  * who ask their device for less motion.
  */
@@ -322,7 +322,7 @@ function PreviousEvents() {
           title="Previous Events"
           aside={
             previousEvents.length > 1 && (
-              <div className="hidden gap-3 md:flex">
+              <div className="flex gap-3">
                 <RoundButton dir="prev" what="event" onClick={() => step(-1)} />
                 <RoundButton dir="next" what="event" onClick={() => step(1)} />
               </div>
