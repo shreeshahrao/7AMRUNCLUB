@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { googlePhotoOf } from './session'
+import { googlePhotoOf, reloadSession } from './session'
 import { supabase } from './supabase'
 
 export type Gender = 'male' | 'female' | 'other'
@@ -55,10 +55,14 @@ async function fetchExtras(uid: string): Promise<ProfileExtras> {
   }
 }
 
-// Every useProfileExtras on screen re-reads after any save, so details saved in one place (e.g.
-// the first-sign-in "Complete your profile" popup) show at once everywhere else (the Profile page).
+// After any save, everything showing the runner's details re-reads: every useProfileExtras on
+// screen (Profile page, popups) and the session (name, phone, age: nav, Register, race pass).
+// So details saved in one place (Edit profile, the first-sign-in popup) show at once everywhere.
 const extrasListeners = new Set<() => void>()
-const profileChanged = () => extrasListeners.forEach((l) => l())
+const profileChanged = () => {
+  extrasListeners.forEach((l) => l())
+  void reloadSession()
+}
 
 /** undefined while loading. reload() re-reads after a save. */
 export function useProfileExtras(uid: string | undefined) {
