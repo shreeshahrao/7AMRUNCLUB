@@ -54,12 +54,41 @@ function syncGooglePhoto(user: User) {
   supabase.from('profiles').update({ google_photo_url: url }).eq('id', user.id).then(() => {})
 }
 
+// Each applyUser waits on the network; only the latest one may write, so a slow profile load
+// that finishes after a sign-out can't put the signed-out user back.
+let applySeq = 0
+
 async function applyUser(user: User | null) {
+  const mine = ++applySeq
   if (user) syncGooglePhoto(user)
-  set({ ready: true, session: user ? await loadProfile(user) : null })
+  const session = user ? await loadProfile(user) : null
+  if (mine !== applySeq) return
+  set({ ready: true, session })
 }
 
-supabase.auth.getSession().then(({ data }) => applyUser(data.session?.user ?? null))
+supabase.auth.getSession().then(({ data }) => {
+  applyUser(data.session?.user ?? null)
+  if (data.session) void signOutIfDeleted()
+})
+
+/**
+ * An admin can delete a runner (Admin → Runners). Their open tab still holds a sign-in that's
+ * valid for up to an hour, so ask the server whether the account still exists and, if it's gone,
+ * sign this tab out (the session store then goes to null and signed-in pages send them to Login).
+ * Only a definite "no such user / not allowed" answer signs out; being offline never does.
+ */
+async function signOutIfDeleted() {
+  const { data: local } = await supabase.auth.getSession()
+  if (!local.session) return
+  const { data, error } = await supabase.auth.getUser()
+  if (data.user || !error) return
+  const gone = error.status === 401 || error.status === 403 || error.status === 404 || /not exist|not found/i.test(error.message)
+  if (gone) await supabase.auth.signOut({ scope: 'local' })
+}
+
+// Check again whenever they come back to the tab, and every 2 minutes while it's open.
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void signOutIfDeleted())
+window.setInterval(() => document.visibilityState === 'visible' && void signOutIfDeleted(), 2 * 60_000)
 
 supabase.auth.onAuthStateChange((_event, s) => {
   // Defer so the Supabase client isn't called from inside its own callback.
