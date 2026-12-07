@@ -118,11 +118,11 @@ export function MapLink({ href, className }: { href: string; className?: string 
 }
 
 /**
- * Even 20% white layer laid over a photo, used on every Home and Gallery image.
+ * Even 10% white layer laid over a photo, used on every Home, Gallery and Register image.
  * The parent must be `relative` (or absolutely positioned). Change the strength here.
  */
 export function PhotoVeil() {
-  return <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-white/20" />
+  return <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-white/10 dark:bg-transparent" />
 }
 
 /** Fades and rises 28px into view once 15% of it is visible. */

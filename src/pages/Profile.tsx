@@ -105,27 +105,27 @@ export default function Profile() {
         <section className="bg-page pt-10 md:pt-16">
           {/* Runner ID card: identity on the dark panel, contact details as tiles. Stacked on phones. */}
           <div className="container-site grid grid-cols-12 gap-6">
-            <div className="relative col-span-12 flex flex-col overflow-hidden rounded-2xl bg-ink p-6 text-page md:col-span-4 md:p-8">
-              <span aria-hidden="true" className="pointer-events-none absolute -bottom-8 -right-3 font-display text-[150px] font-semibold leading-none text-page/[0.06]">
+            <div className="relative col-span-12 flex flex-col overflow-hidden rounded-2xl bg-night p-6 text-chalk md:col-span-4 md:p-8">
+              <span aria-hidden="true" className="pointer-events-none absolute -bottom-8 -right-3 font-display text-[150px] font-semibold leading-none text-chalk/[0.06]">
                 7AM
               </span>
-              <p className="eyebrow text-page/60">02 · Runner card</p>
+              <p className="eyebrow text-chalk/60">02 · Runner card</p>
               {/* Photo uploaded in Edit profile, else the runner's Google photo. */}
-              <div className="mt-6 flex h-28 w-28 items-center justify-center overflow-hidden rounded-full bg-page/10 ring-4 ring-page/15">
+              <div className="mt-6 flex h-28 w-28 items-center justify-center overflow-hidden rounded-full bg-chalk/10 ring-4 ring-chalk/15">
                 {extras?.avatarUrl ? (
                   <img src={extras.avatarUrl} alt={`${session.name}'s profile photo`} referrerPolicy="no-referrer" className="h-full w-full object-cover" />
                 ) : (
-                  <span className="font-display text-[34px] font-semibold text-page/70">{initials}</span>
+                  <span className="font-display text-[34px] font-semibold text-chalk/70">{initials}</span>
                 )}
               </div>
               <h2 className="mt-5 break-words text-[32px] font-light capitalize leading-tight">{session.name}</h2>
               <div className="mt-4 flex flex-wrap items-end gap-x-5 gap-y-2">
                 <p className="font-display leading-none">
                   <span className="text-[52px] font-semibold">{age}</span>
-                  <span className="ml-1.5 text-xs uppercase tracking-[0.18em] text-page/60">yrs</span>
+                  <span className="ml-1.5 text-xs uppercase tracking-[0.18em] text-chalk/60">yrs</span>
                 </p>
                 {extras?.location && (
-                  <p className="mb-1.5 flex items-center gap-1.5 text-sm text-page/80">
+                  <p className="mb-1.5 flex items-center gap-1.5 text-sm text-chalk/80">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                       <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" stroke="currentColor" strokeWidth="1.6" />
                       <circle cx="12" cy="9.5" r="2.5" stroke="currentColor" strokeWidth="1.6" />
@@ -139,7 +139,7 @@ export default function Profile() {
                   type="button"
                   disabled={!extras}
                   onClick={() => setEditing(true)}
-                  className="h-11 flex-1 rounded-full bg-page px-5 text-sm font-medium text-ink transition-opacity hover:opacity-90 disabled:opacity-40"
+                  className="h-11 flex-1 rounded-full bg-chalk px-5 text-sm font-medium text-night transition-opacity hover:opacity-90 disabled:opacity-40"
                 >
                   Edit profile
                 </button>
@@ -149,7 +149,7 @@ export default function Profile() {
                     signOut()
                     navigate('/')
                   }}
-                  className="h-11 rounded-full border border-page/30 px-5 text-sm text-page transition-colors hover:bg-page/10"
+                  className="h-11 rounded-full border border-chalk/30 px-5 text-sm text-chalk transition-colors hover:bg-chalk/10"
                 >
                   Log out
                 </button>

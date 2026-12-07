@@ -77,8 +77,8 @@ function GalleryCarousel({ photos, onOpen }: { photos: Photo[]; onOpen: (i: numb
         ))}
         <PhotoVeil />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[55%] bg-[linear-gradient(to_top,rgba(43,43,43,.7),rgba(43,43,43,0))]" />
-        <div className="pointer-events-none absolute bottom-8 left-8 text-page">
-          <p className="text-xs uppercase tracking-[0.15em] text-page/80">
+        <div className="pointer-events-none absolute bottom-8 left-8 text-chalk">
+          <p className="text-xs uppercase tracking-[0.15em] text-chalk/80">
             {event}
             {date && ` · ${date}`}
           </p>
@@ -135,12 +135,12 @@ function Lightbox({ photos, index, onClose, onMove }: { photos: Photo[]; index: 
   }, [onClose, prev, next])
   const p = photos[index]
   return (
-    <div role="dialog" aria-modal="true" aria-label={p.caption} className="fixed inset-0 z-[100] flex flex-col bg-ink/95 animate-rise [animation-duration:250ms]">
-      <div className="flex items-center justify-between px-8 py-5 text-sm text-page/60">
+    <div role="dialog" aria-modal="true" aria-label={p.caption} className="fixed inset-0 z-[100] flex flex-col bg-night/95 animate-rise [animation-duration:250ms]">
+      <div className="flex items-center justify-between px-8 py-5 text-sm text-chalk/60">
         <span>
           {index + 1} / {n} · {p.caption}
         </span>
-        <button type="button" onClick={onClose} aria-label="Close" className="text-2xl leading-none text-page/80 hover:text-page">
+        <button type="button" onClick={onClose} aria-label="Close" className="text-2xl leading-none text-chalk/80 hover:text-chalk">
           ×
         </button>
       </div>
@@ -156,7 +156,7 @@ function Lightbox({ photos, index, onClose, onMove }: { photos: Photo[]; index: 
             type="button"
             onClick={() => onMove(i)}
             aria-label={`Show ${ph.caption}`}
-            className={cx('h-12 w-20 shrink-0 overflow-hidden rounded', i === index ? 'opacity-100 outline-2 outline-page' : 'opacity-40 hover:opacity-70')}
+            className={cx('h-12 w-20 shrink-0 overflow-hidden rounded', i === index ? 'opacity-100 outline-2 outline-chalk' : 'opacity-40 hover:opacity-70')}
           >
             <img src={ph.src} alt="" className="h-full w-full object-cover" />
           </button>

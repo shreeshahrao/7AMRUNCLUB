@@ -57,6 +57,7 @@ export const tagline = 'Run. Meet. Connect. Your pace. Your people.'
 
 export const instagramUrl = 'https://www.instagram.com/7amrunclub/'
 export const whatsappCommunityUrl = 'https://chat.whatsapp.com/IP9wcxCUyevGJFgL2FpcY4'
+export const stravaUrl = 'https://strava.app.link/SpIwz6boF8b'
 
 export const heroPhotos: Photo[] = [
   // Faces sit just below the middle; trim the bare wall above them on wide screens.

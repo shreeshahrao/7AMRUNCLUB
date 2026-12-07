@@ -27,7 +27,7 @@ export const SLOTS: { key: Slot; label: string; where: string }[] = [
     label: 'Home hero (phones)',
     where: 'The same top-of-Home photos, on phones only. Tall (portrait) photos fit best. Leave empty and phones use the Home hero photos.',
   },
-  { key: 'home_carousel', label: 'Home carousel', where: 'The "Caught mid-stride" slider on Home' },
+  { key: 'home_carousel', label: 'Home carousel', where: 'The "Run. Meet. Connect." slider on Home' },
   { key: 'gallery_carousel', label: 'Gallery carousel', where: 'The large slider at the top of Gallery' },
   { key: 'gallery', label: 'Gallery', where: 'The photo grid on Gallery' },
   { key: 'login', label: 'Login slides', where: 'The photo panel beside the Login form' },

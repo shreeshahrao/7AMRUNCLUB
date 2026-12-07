@@ -28,7 +28,7 @@ export default function Login() {
 
   return (
     <AuthLayout photos={loginPhotos} wordmark="7AM Run Club">
-      <div className="mt-6 text-center md:mt-12">
+      <div className="mt-3 text-center md:mt-12">
         <FormIntro
           eyebrow="Run · Meet · Connect"
           title="Welcome back"
@@ -36,7 +36,7 @@ export default function Login() {
         />
       </div>
       <GoogleButton returnTo={`/login${next ? `?next=${encodeURIComponent(next)}` : ''}`} />
-      <SketchXFlowCard className="mt-5 md:mt-10" />
+      <SketchXFlowCard className="mt-4 md:mt-10" />
     </AuthLayout>
   )
 }

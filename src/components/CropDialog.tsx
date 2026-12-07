@@ -98,11 +98,11 @@ export function CropDialog({
   }
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[300] flex items-center justify-center bg-ink/80 p-3 md:p-6">
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[300] flex items-center justify-center bg-night/80 p-3 md:p-6">
       <div className="w-full max-w-[560px] animate-rise rounded-2xl bg-page p-5 md:p-8">
         <p className="eyebrow text-faint">Crop</p>
         <h2 className="mt-2 text-[24px] font-light leading-tight md:text-[28px]">{title}</h2>
-        <div className="relative mt-5 h-[300px] overflow-hidden rounded-xl bg-ink md:mt-6 md:h-[360px]">
+        <div className="relative mt-5 h-[300px] overflow-hidden rounded-xl bg-night md:mt-6 md:h-[360px]">
           {src && <Cropper
             image={src}
             crop={crop}
@@ -126,7 +126,7 @@ export function CropDialog({
             step={0.01}
             value={zoom}
             onChange={(e) => setZoom(Number(e.target.value))}
-            className="flex-1 accent-[#2b2b2b]"
+            className="flex-1 accent-ink"
           />
         </label>
         <p className="mt-2 text-xs text-faint">Drag the image to position it.</p>

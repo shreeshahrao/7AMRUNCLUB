@@ -24,7 +24,7 @@ function PhotoPanel({
   // Photos come from Admin → Media and can change in number; stay inside the list.
   const active = photos.length ? rawActive % photos.length : 0
   return (
-    <div className="relative h-full min-h-photo-banner overflow-hidden bg-ink md:min-h-0">
+    <div className="relative h-full min-h-photo-banner flex-1 overflow-hidden bg-night md:min-h-0">
       {photos.map((p, i) => (
         <img
           key={p.src + i}
@@ -39,16 +39,16 @@ function PhotoPanel({
       ))}
       <div className="absolute inset-0 bg-[linear-gradient(to_top,rgba(43,43,43,.75)_0%,rgba(43,43,43,0)_60%)]" />
       {tag && <div className="absolute right-6 top-6 md:right-12 md:top-10">{tag}</div>}
-      <div className="absolute bottom-6 left-6 text-page md:bottom-12 md:left-16">
+      <div className="absolute bottom-6 left-6 text-chalk md:bottom-12 md:left-16">
         <p aria-hidden="true" className="origin-left -rotate-[8deg] animate-write font-script text-[60px] leading-none md:text-[64px] lg:text-[88px] xl:text-[112px] 2xl:text-[120px]">
           {wordmark}
         </p>
-        {subline && <p className="mt-4 text-[15px] text-page/80 md:mt-8 md:text-[17px]">{subline}</p>}
+        {subline && <p className="mt-4 text-[15px] text-chalk/80 md:mt-8 md:text-[17px]">{subline}</p>}
         <div className="mt-5 flex gap-2" aria-hidden="true">
           {photos.map((p, i) => (
             <span
               key={p.src + i}
-              className={cx('h-1.5 rounded-full transition-all duration-300', i === active ? 'w-6 bg-page' : 'w-1.5 bg-page/50')}
+              className={cx('h-1.5 rounded-full transition-all duration-300', i === active ? 'w-6 bg-chalk' : 'w-1.5 bg-chalk/50')}
             />
           ))}
         </div>
@@ -80,7 +80,7 @@ export function AuthLayout({
 }) {
   const panel = <PhotoPanel photos={photos} wordmark={wordmark} subline={subline} tag={tag} />
   const form = (
-    <div className="relative flex items-center justify-center bg-page px-6 pb-12 pt-20 md:px-12 md:py-24">
+    <div className="relative flex items-center justify-center bg-page px-6 pb-5 pt-16 md:px-12 md:py-24">
       <Link to="/" className="absolute left-1/2 top-7 -translate-x-1/2 md:top-10 font-display text-[15px] font-semibold tracking-[0.08em] hover:opacity-70">
         7AMRUNCLUB
       </Link>
@@ -92,9 +92,11 @@ export function AuthLayout({
     <>
       <main
         // min-height (not height) so a long form grows the split area instead of overlapping the footer.
-        // Phones: photo as a banner on top, form below. Wider screens: side by side.
+        // Phones: a screen-tall column, photo on top taking whatever the form below leaves (flex-1 on
+        // the photo), so the whole sign-in fits on the first screen on any phone size.
+        // Wider screens: side by side.
         className={cx(
-          'grid grid-cols-1 md:min-h-screen-720',
+          'flex min-h-photo-screen flex-col md:grid md:min-h-screen-720',
           mirrored ? 'md:grid-cols-[45fr_55fr]' : 'md:grid-cols-[55fr_45fr]',
         )}
       >

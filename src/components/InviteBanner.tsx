@@ -38,16 +38,16 @@ export function InviteBanner() {
 
   return (
     <div role="status" className="fixed inset-x-0 bottom-0 z-40 p-3 md:bottom-6 md:p-0">
-      <div className="mx-auto flex max-w-[640px] animate-rise items-center gap-4 rounded-2xl bg-ink px-5 py-4 text-page shadow-[0_12px_32px_rgba(0,0,0,0.25)] md:px-6">
+      <div className="mx-auto flex max-w-[640px] animate-rise items-center gap-4 rounded-2xl bg-night px-5 py-4 text-chalk shadow-[0_12px_32px_rgba(0,0,0,0.25)] md:px-6">
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] uppercase tracking-[0.18em] text-page/60">You're invited</p>
+          <p className="text-[11px] uppercase tracking-[0.18em] text-chalk/60">You're invited</p>
           <p className="mt-1 text-[15px] leading-snug md:truncate">
             {invite.eventTitle} · {formatDay(invite.eventDate)}
           </p>
         </div>
         <Link
           to={`/register?invite=${invite.id}`}
-          className="shrink-0 rounded-full bg-page px-5 py-2.5 text-sm font-medium text-ink transition-opacity hover:opacity-90"
+          className="shrink-0 rounded-full bg-chalk px-5 py-2.5 text-sm font-medium text-night transition-opacity hover:opacity-90"
         >
           Register now →
         </Link>

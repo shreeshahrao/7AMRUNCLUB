@@ -530,7 +530,7 @@ function EventTab() {
                       bad('distance') && 'ring-2 ring-[#dc2626]',
                     )}
                   >
-                    <input type="checkbox" checked={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.checked })} className="h-4 w-4 accent-[#2b2b2b]" />
+                    <input type="checkbox" checked={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.checked })} className="h-4 w-4 accent-ink" />
                     {k === 'five' ? '5 KM' : '3 KM'}
                   </label>
                 ))}
@@ -712,7 +712,7 @@ function EventTab() {
       </Card>
 
       {deleting && (
-        <div role="dialog" aria-modal="true" aria-labelledby="delete-run-title" className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/70 p-4" onClick={() => !removing && setDeleting(null)}>
+        <div role="dialog" aria-modal="true" aria-labelledby="delete-run-title" className="fixed inset-0 z-[100] flex items-center justify-center bg-night/70 p-4" onClick={() => !removing && setDeleting(null)}>
           <div className="w-full max-w-[460px] rounded-2xl bg-page p-6 md:p-8" onClick={(ev) => ev.stopPropagation()}>
             <p className="eyebrow text-faint">Delete run</p>
             <h3 id="delete-run-title" className="mt-3 text-[26px] font-light leading-tight">
@@ -805,7 +805,7 @@ function ProofViewer({
   const [resetError, setResetError] = useState('')
   const firstName = reg.name.trim().split(/\s+/)[0]
   return (
-    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/80 p-8" onClick={onClose}>
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[100] flex items-center justify-center bg-night/80 p-8" onClick={onClose}>
       <div className="flex max-h-full w-full max-w-4xl gap-8 rounded-2xl bg-page p-8" onClick={(e) => e.stopPropagation()}>
         {reg.proof ? (
           <img src={reg.proof} alt={`Payment screenshot from ${reg.name}`} className="max-h-[70vh] w-1/2 rounded-lg bg-band object-contain" />
@@ -853,14 +853,18 @@ function ProofViewer({
             </div>
           ) : (
             <div className="mt-auto flex flex-wrap items-center gap-3">
-              {/* Like the table row: the decision buttons only while it's still pending. */}
-              {reg.status === 'pending' && (
+              {/* Like the table row: decide while pending; once decided, it can go back to pending. */}
+              {reg.status === 'pending' ? (
                 <>
                   <Button onClick={() => onSet('verified')}>✓ Verify</Button>
                   <Button variant="outline" onClick={() => onSet('rejected')}>
                     ✕ Reject
                   </Button>
                 </>
+              ) : (
+                <Button variant="outline" onClick={() => onSet('pending')}>
+                  ↺ Back to pending
+                </Button>
               )}
               {/* Undo a wrong registration (or a wrong call on it): the runner registers afresh. */}
               <Button variant="outline" onClick={() => setConfirming(true)}>
@@ -1095,11 +1099,23 @@ function RegistrationsTab() {
               <td className="py-3">
                 <span className="flex items-center gap-2">
                   <StatusChip status={r.status} />
-                  {r.status === 'pending' && (
+                  {r.status === 'pending' ? (
                     <>
                       <button type="button" aria-label="Verify" onClick={() => setStatus(r.id, 'verified')} className="h-8 w-8 rounded-full border border-line hover:bg-ink hover:text-page">✓</button>
                       <button type="button" aria-label="Reject" onClick={() => setStatus(r.id, 'rejected')} className="h-8 w-8 rounded-full border border-line hover:bg-ink hover:text-page">✕</button>
                     </>
+                  ) : (
+                    // Undo a decision: back to pending, where ✓ / ✕ show again. Re-verifying never
+                    // re-sends the confirmation email (it's sent once per registration).
+                    <button
+                      type="button"
+                      aria-label={`Move ${r.name} back to pending`}
+                      title="Back to pending"
+                      onClick={() => setStatus(r.id, 'pending')}
+                      className="h-8 w-8 rounded-full border border-line hover:bg-ink hover:text-page"
+                    >
+                      ↺
+                    </button>
                   )}
                 </span>
               </td>

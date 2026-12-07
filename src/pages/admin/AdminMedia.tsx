@@ -76,7 +76,7 @@ const errorText = (err: unknown) => {
 
 function ConfirmDelete({ src, what, onYes, onNo }: { src: string; what: string; onYes: () => void; onNo: () => void }) {
   return (
-    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/70" onClick={onNo}>
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[100] flex items-center justify-center bg-night/70" onClick={onNo}>
       <div className="w-[420px] rounded-2xl bg-page p-8" onClick={(e) => e.stopPropagation()}>
         <img src={src} alt="" className="aspect-[4/3] w-full rounded-lg object-cover" />
         <h3 className="mt-5 text-2xl font-light">Delete this {what}?</h3>
@@ -212,7 +212,7 @@ function PhotoCard({
               type="checkbox"
               checked={fit === 'contain'}
               onChange={(e) => setFit(e.target.checked ? 'contain' : 'cover')}
-              className="h-4 w-4 accent-[#2b2b2b]"
+              className="h-4 w-4 accent-ink"
             />
             Show the whole photo (for tall photos)
           </label>
@@ -498,7 +498,7 @@ function EventEditor({
           <div className="flex h-14 items-center gap-4">
             {(['five', 'three'] as const).map((k) => (
               <label key={k} className="flex cursor-pointer items-center gap-2 text-sm">
-                <input type="checkbox" checked={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.checked })} className="h-4 w-4 accent-[#2b2b2b]" />
+                <input type="checkbox" checked={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.checked })} className="h-4 w-4 accent-ink" />
                 {k === 'five' ? '5 KM' : '3 KM'}
               </label>
             ))}

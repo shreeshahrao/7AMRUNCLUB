@@ -10,6 +10,7 @@ import {
   mapLink,
   formatLongDate,
   instagramUrl,
+  stravaUrl,
   whatsappCommunityUrl,
   tagline,
   type EventSummary,
@@ -163,7 +164,7 @@ function Moments() {
       <div className="container-site">
         <SectionHeader
           eyebrow="01 · Moments"
-          title="Caught mid-stride"
+          title="Run. Meet. Connect."
           aside={
             <div className="flex gap-3">
               <RoundButton dir="prev" onClick={() => setActive((active - 1 + n) % n)} />
@@ -208,7 +209,7 @@ function Moments() {
             </div>
             <figcaption className="mt-4 flex items-center justify-between text-sm">
               <span>{homeCarousel[active].caption}</span>
-              <span className="text-[#696969]">
+              <span className="text-eyebrow">
                 {pad(active + 1)} / {pad(n)}
               </span>
             </figcaption>
@@ -313,6 +314,9 @@ function StayTunedCard() {
               <ButtonLink to={instagramUrl} arrow>
                 Follow on Instagram
               </ButtonLink>
+              <ButtonLink to={stravaUrl} variant="outline">
+                Join 7AM Strava Group
+              </ButtonLink>
               <ButtonLink to="#moments" variant="outline">
                 View Moments
               </ButtonLink>
@@ -362,7 +366,7 @@ function RegisteredRunCard({ e, entry, firstName }: { e: EventSummary; entry: My
       <div className="col-span-12 md:col-span-5">
         <RegisteredCover event={e} />
       </div>
-      <div className="relative col-span-12 flex flex-col justify-center overflow-hidden rounded-2xl bg-ink p-6 text-page md:col-span-7 md:p-10">
+      <div className="relative col-span-12 flex flex-col justify-center overflow-hidden rounded-2xl bg-night p-6 text-chalk md:col-span-7 md:p-10">
         <RacePass
           event={e}
           km={entry.km}
@@ -388,8 +392,8 @@ function NextRunCard({ e }: { e: EventSummary }) {
   const full = !!e.full
   const open = isOpen(e)
   const badge = open
-    ? { text: 'Registrations open', cls: 'bg-page text-ink', dot: 'bg-ink animate-pulse' }
-    : { text: full ? 'Run full' : 'Registrations closed', cls: 'border border-page/30 text-page', dot: 'bg-page/60' }
+    ? { text: 'Registrations open', cls: 'bg-chalk text-night', dot: 'bg-night animate-pulse' }
+    : { text: full ? 'Run full' : 'Registrations closed', cls: 'border border-chalk/30 text-chalk', dot: 'bg-chalk/60' }
   const details = [
     { label: 'Start', value: formatTime(e.startTime) },
     { label: 'Distance', value: e.distances.map((d) => `${d} KM`).join(' · ') },
@@ -397,15 +401,15 @@ function NextRunCard({ e }: { e: EventSummary }) {
   ]
 
   return (
-    <Reveal className="grid grid-cols-12 overflow-hidden rounded-2xl bg-ink text-page shadow-[0_12px_40px_rgba(0,0,0,0.18)]">
+    <Reveal className="grid grid-cols-12 overflow-hidden rounded-2xl bg-night text-chalk shadow-[0_12px_40px_rgba(0,0,0,0.18)]">
       {/* Cover under a dark fade, with the run and its date. */}
       <div className="relative col-span-12 min-h-[300px] md:col-span-5 md:min-h-[560px]">
         <img src={e.cover} alt={`${e.title} route`} className="absolute inset-0 h-full w-full object-cover" />
-        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-ink via-ink/50 to-ink/5" />
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-night via-night/50 to-night/5" />
         <div className="relative flex h-full min-h-[300px] flex-col justify-end p-6 md:min-h-[560px] md:p-8">
-          <p className="eyebrow text-page/60">Next run</p>
+          <p className="eyebrow text-chalk/60">Next run</p>
           <p className="mt-3 text-[34px] font-light leading-[1.05] md:text-[40px]">{e.title}</p>
-          <p className="mt-5 inline-flex items-center gap-2 self-start rounded-full border border-page/30 bg-ink/30 px-4 py-1.5 font-display text-sm font-semibold tracking-wide backdrop-blur-sm">
+          <p className="mt-5 inline-flex items-center gap-2 self-start rounded-full border border-chalk/30 bg-night/30 px-4 py-1.5 font-display text-sm font-semibold tracking-wide backdrop-blur-sm">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <rect x="3.5" y="5" width="17" height="15" rx="2" stroke="currentColor" strokeWidth="1.6" />
               <path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
@@ -420,12 +424,12 @@ function NextRunCard({ e }: { e: EventSummary }) {
         {/* Faint club mark, centred behind the details. */}
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 flex select-none items-center justify-center whitespace-nowrap font-script text-[58px] leading-none text-page/[0.06] sm:text-[96px] md:text-[72px] lg:text-[94px] xl:text-[110px]"
+          className="pointer-events-none absolute inset-0 flex select-none items-center justify-center whitespace-nowrap font-script text-[58px] leading-none text-chalk/[0.06] sm:text-[96px] md:text-[72px] lg:text-[94px] xl:text-[110px]"
         >
           7AM Run Club
         </span>
         <div className="relative flex flex-wrap items-center justify-between gap-3">
-          <p className="eyebrow text-page/50">Upcoming event</p>
+          <p className="eyebrow text-chalk/50">Upcoming event</p>
           <span className={cx('inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium', badge.cls)}>
             <span aria-hidden="true" className={cx('h-1.5 w-1.5 rounded-full', badge.dot)} />
             {badge.text}
@@ -433,24 +437,24 @@ function NextRunCard({ e }: { e: EventSummary }) {
         </div>
 
         <p className="relative mt-8 font-display text-[36px] font-semibold leading-none md:text-[44px]">{formatDay(e.date)}</p>
-        <p className="relative mt-3 text-[15px] text-page/70">
-          {formatTime(e.startTime)} · Meet at <span className="text-page">{e.meetingPoint}</span>
+        <p className="relative mt-3 text-[15px] text-chalk/70">
+          {formatTime(e.startTime)} · Meet at <span className="text-chalk">{e.meetingPoint}</span>
         </p>
         <a
           href={mapLink(e)}
           target="_blank"
           rel="noreferrer"
-          className="relative mt-2 inline-flex items-center gap-1.5 self-start text-sm text-page/80 underline-offset-4 hover:text-page hover:underline"
+          className="relative mt-2 inline-flex items-center gap-1.5 self-start text-sm text-chalk/80 underline-offset-4 hover:text-chalk hover:underline"
         >
           Directions on Google Maps <span aria-hidden="true">↗</span>
         </a>
 
-        <div aria-hidden="true" className="relative my-8 border-t border-dashed border-page/25" />
+        <div aria-hidden="true" className="relative my-8 border-t border-dashed border-chalk/25" />
 
         <dl className="relative grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3">
           {details.map((d) => (
             <div key={d.label} className="min-w-0">
-              <dt className="text-[11px] uppercase tracking-[0.18em] text-page/50">{d.label}</dt>
+              <dt className="text-[11px] uppercase tracking-[0.18em] text-chalk/50">{d.label}</dt>
               <dd className="mt-1.5 break-words font-display text-[17px] font-semibold leading-snug">{d.value}</dd>
             </div>
           ))}
@@ -458,7 +462,7 @@ function NextRunCard({ e }: { e: EventSummary }) {
 
         {/* A nudge while spots are still available. No counts: how many have registered isn't shown. */}
         {open && (
-          <p className="relative mt-8 inline-flex items-center gap-2 self-start rounded-full bg-page/[0.08] px-4 py-2 text-sm font-medium">
+          <p className="relative mt-8 inline-flex items-center gap-2 self-start rounded-full bg-chalk/[0.08] px-4 py-2 text-sm font-medium">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
             </svg>
@@ -470,36 +474,37 @@ function NextRunCard({ e }: { e: EventSummary }) {
         {!!e.highlights?.length && (
           <ul className="relative mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
             {e.highlights.map((f) => (
-              <li key={f.title} className="rounded-xl border border-page/15 px-4 py-3">
+              <li key={f.title} className="rounded-xl border border-chalk/15 px-4 py-3">
                 <p className="text-[15px]">{f.title}</p>
-                {f.detail && <p className="mt-1 text-sm text-page/60">{f.detail}</p>}
+                {f.detail && <p className="mt-1 text-sm text-chalk/60">{f.detail}</p>}
               </li>
             ))}
           </ul>
         )}
 
         <div className="relative mt-auto pt-8">
-          <div className="flex flex-col gap-6 rounded-xl bg-page/[0.06] p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-6 rounded-xl bg-chalk/[0.06] p-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="text-[11px] uppercase tracking-[0.18em] text-page/50">Starts in</p>
+              <p className="text-[11px] uppercase tracking-[0.18em] text-chalk/50">Starts in</p>
               <p className="mt-1 font-display text-[26px] font-semibold leading-none">{countdown.label}</p>
             </div>
             {open && (
               <Link
                 to="/register"
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-page px-6 text-[15px] font-medium text-ink transition-transform hover:-translate-y-0.5"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-chalk px-6 text-[15px] font-medium text-night transition-transform hover:-translate-y-0.5"
               >
                 Register Now <span aria-hidden="true">→</span>
               </Link>
             )}
           </div>
-          {/* Community links, both in a new tab. */}
-          <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+          {/* Community links, all in a new tab: WhatsApp across the full width, Instagram and
+              Strava side by side under it (stacked on phones), so no label wraps. */}
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <a
               href={whatsappCommunityUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-page/30 px-6 text-[15px] font-medium text-page transition-colors hover:bg-page hover:text-ink sm:flex-1"
+              className="inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-chalk/30 px-4 text-[15px] font-medium text-chalk transition-colors hover:bg-chalk hover:text-night sm:col-span-2"
             >
               Join WhatsApp Community <span aria-hidden="true">↗</span>
             </a>
@@ -507,9 +512,17 @@ function NextRunCard({ e }: { e: EventSummary }) {
               href={instagramUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-page/30 px-6 text-[15px] font-medium text-page transition-colors hover:bg-page hover:text-ink sm:flex-1"
+              className="inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-chalk/30 px-4 text-[15px] font-medium text-chalk transition-colors hover:bg-chalk hover:text-night"
             >
               View Instagram <span aria-hidden="true">↗</span>
+            </a>
+            <a
+              href={stravaUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-chalk/30 px-4 text-[15px] font-medium text-chalk transition-colors hover:bg-chalk hover:text-night"
+            >
+              Join 7AM Strava Group <span aria-hidden="true">↗</span>
             </a>
           </div>
         </div>

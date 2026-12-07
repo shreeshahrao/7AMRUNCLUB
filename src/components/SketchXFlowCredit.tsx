@@ -3,10 +3,11 @@ import { cx } from './ui'
 /** SketchXFlow's own mark (from sketchxflow.com), so it keeps its orange. */
 function Mark({ size = 26, className }: { size?: number; className?: string }) {
   return (
-    <svg width={size} height={(size * 28) / 26} viewBox="9 2 52 56" fill="none" aria-hidden="true" className={className}>
+    <svg width={size} height={(size * 28) / 26} viewBox="9 2 52 56" fill="none" aria-hidden="true" className={cx('text-[#0A0A0B] dark:text-ink', className)}>
       <path
         d="M26 5 L40 25 L26 39 L12 25 Z M24.9 23.79 A3 3 0 1 1 27.1 23.79 L27.1 37.9 L24.9 37.9 Z"
-        fill="#0A0A0B"
+        // The diamond follows the text colour (near-black in light mode, light in dark); the swoosh stays orange.
+        fill="currentColor"
         fillRule="evenodd"
       />
       <path d="M26 43 C 30 53, 40 55, 44 49 C 48 43, 54 45, 58 51" stroke="#BF3A1B" strokeWidth="5.5" strokeLinecap="round" />
@@ -31,9 +32,15 @@ function PoweredBy() {
 const TAGLINE = 'One prompt, and your full site is live.'
 
 /** Looks like a button so it reads as something to tap; the whole card or strip is the link. */
-function BuildYours() {
+function BuildYours({ compact = false }: { compact?: boolean }) {
   return (
-    <span className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-ink px-5 text-[14px] font-medium text-page transition-transform group-hover:-translate-y-0.5">
+    <span
+      className={cx(
+        'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-ink px-5 font-medium text-page transition-transform group-hover:-translate-y-0.5',
+        // Compact (Login card): smaller on phones so the photo above keeps its height; full size from md up.
+        compact ? 'h-8 text-[13px] md:h-10 md:text-[14px]' : 'h-10 text-[14px]',
+      )}
+    >
       Build Yours <span aria-hidden="true">→</span>
     </span>
   )
@@ -47,21 +54,22 @@ export function SketchXFlowCard({ className }: { className?: string }) {
       target="_blank"
       rel="noopener"
       className={cx(
-        'group flex flex-col gap-2.5 rounded-xl border border-line bg-page px-4 py-3.5 transition-colors hover:bg-band md:px-5',
+        // Smaller text, padding and button on phones, so the Login photo above can stay tall.
+        'group flex flex-col gap-2 rounded-xl border border-line bg-page px-3.5 py-2.5 transition-colors hover:bg-band md:gap-2.5 md:px-5 md:py-3.5',
         className,
       )}
     >
-      <span className="flex min-w-0 items-center gap-3">
-        <Mark className="shrink-0" />
+      <span className="flex min-w-0 items-center gap-2.5 md:gap-3">
+        <Mark className="h-6 w-[22px] shrink-0 md:h-7 md:w-[26px]" />
         <span className="min-w-0 text-left leading-tight">
           <span className="block whitespace-nowrap">
-            <span className="text-[11px] uppercase tracking-[0.18em] text-faint">Powered by</span>{' '}
-            <span className="text-[16px] font-semibold tracking-tight text-ink">SketchXFlow</span>
+            <span className="text-[10px] uppercase tracking-[0.18em] text-faint md:text-[11px]">Powered by</span>{' '}
+            <span className="text-[14px] font-semibold tracking-tight text-ink md:text-[16px]">SketchXFlow</span>
           </span>
-          <span className="mt-1 block text-balance text-[13px] text-muted">{TAGLINE}</span>
+          <span className="mt-0.5 block text-balance text-[12px] text-muted md:mt-1 md:text-[13px]">{TAGLINE}</span>
         </span>
       </span>
-      <BuildYours />
+      <BuildYours compact />
     </a>
   )
 }

@@ -4,6 +4,21 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#ffffff" />
+    <!-- Saved dark/light choice (src/lib/theme.ts), applied before first paint so there's no light flash. -->
+    <script>
+      try {
+        if (localStorage.getItem('7am-theme') === 'dark') {
+          document.documentElement.dataset.theme = 'dark'
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#121212')
+        }
+      } catch (e) {}
+    </script>
+    <style>
+      html[data-theme='dark'] {
+        background: #121212;
+      }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

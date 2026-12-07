@@ -11,6 +11,7 @@ import {
   mapLink,
   instagramUrl,
   payment,
+  stravaUrl,
   whatsappCommunityUrl,
   tagline,
   type Distance,
@@ -130,13 +131,16 @@ function StayInTheLoop({ locked, className }: { locked: boolean; className?: str
   )
 }
 
-/** Where runners hear about the next run first. Both open in a new tab. */
+/** Where runners hear about the next run first. All open in a new tab. */
 function CommunityLinks() {
   return (
     // Side by side where there's room; stacked full width on phones.
     <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
       <ButtonLink to={instagramUrl} variant="outline" className="whitespace-nowrap">
         View Instagram
+      </ButtonLink>
+      <ButtonLink to={stravaUrl} variant="outline" className="whitespace-nowrap">
+        Join 7AM Strava Group
       </ButtonLink>
       <ButtonLink to={whatsappCommunityUrl} arrow className="whitespace-nowrap">
         Join WhatsApp Community
@@ -435,7 +439,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
             <div
               className={cx(
                 'col-span-12 rounded-2xl p-6 md:col-span-7 md:p-10',
-                done ? 'relative flex flex-col justify-center overflow-hidden bg-ink text-page' : 'bg-page',
+                done ? 'relative flex flex-col justify-center overflow-hidden bg-night text-chalk' : 'bg-page',
               )}
             >
               {done ? (

@@ -166,7 +166,7 @@ export function ProfileDialog({
     onSaved()
   }
   const dialog = (
-    <div role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title" className="fixed inset-0 z-[200] flex items-center justify-center overflow-y-auto bg-ink/70 p-3 md:p-6">
+    <div role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title" className="fixed inset-0 z-[200] flex items-center justify-center overflow-y-auto bg-night/70 p-3 md:p-6">
       <form noValidate onSubmit={save} className="my-auto w-full max-w-[600px] animate-rise rounded-2xl bg-page px-5 py-6 md:px-10 md:py-8">
         <p className="eyebrow text-faint">{completing ? 'One last step' : 'Your details'}</p>
         <h2 id="profile-dialog-title" className="mt-3 text-[32px] font-light leading-tight tracking-[-0.02em]">

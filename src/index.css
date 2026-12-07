@@ -11,12 +11,37 @@
   --color-faint: #8a8a8a;
   --color-numeral: #939393;
   --color-script: #4a4a4a;
+  --color-eyebrow: #696969;
+  /* Fixed in both themes. chalk: white text/lines on photos and on night panels. night: the dark
+     panels (footer, race pass, runner ID card) — the same #2b2b2b as ink in light mode, and they
+     stay dark in dark mode instead of flipping to white. */
+  --color-chalk: #ffffff;
+  --color-night: #2b2b2b;
 
   --font-sans: "Poppins", sans-serif;
   --font-display: "Montserrat", sans-serif;
   --font-script: "Hurricane", cursive;
 
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Dark mode: <html data-theme="dark">, set by src/lib/theme.ts (and the inline script in
+   index.html before first paint). The same token names, re-coloured, so every bg-page / text-ink
+   class follows. `dark:` is for the few things that must not simply flip (dark panels). */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+:root[data-theme="dark"] {
+  --color-page: #121212;
+  --color-band: #1b1b1b;
+  --color-pill: #242424;
+  --color-line: #333333;
+  --color-ink: #ececec;
+  --color-muted: #b4b4b4;
+  --color-faint: #8c8c8c;
+  --color-numeral: #7a7a7a;
+  --color-script: #cfcfcf;
+  --color-eyebrow: #9a9a9a;
+  color-scheme: dark;
 }
 
 @layer base {
@@ -78,11 +103,20 @@
   }
 }
 
-/* Phone login banner (desktop resets it): short enough that the sign-in and SketchXFlow card fit on the first screen. */
-@utility min-h-photo-banner {
-  min-height: 27vh;
+/* Phone login (desktop resets both): the page is one screen tall and the photo grows into whatever
+   the sign-in form below leaves, so everything fits on the first screen on any phone; the Login
+   photos are portrait, so the more height the less is cropped. The banner never drops under a
+   quarter of the screen. */
+@utility min-h-photo-screen {
+  min-height: 100vh;
   @supports (height: 100svh) {
-    min-height: 27svh;
+    min-height: 100svh;
+  }
+}
+@utility min-h-photo-banner {
+  min-height: 25vh;
+  @supports (height: 100svh) {
+    min-height: 25svh;
   }
 }
 
@@ -91,7 +125,7 @@
   font-weight: 400;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: #696969;
+  color: var(--color-eyebrow);
 }
 
 @keyframes rise {

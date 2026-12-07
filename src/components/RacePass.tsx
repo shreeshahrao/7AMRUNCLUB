@@ -35,13 +35,13 @@ export function useMyEntry(uid: string | undefined, eventId: string | undefined)
 /** The left card once registered: the run's cover under a dark fade, with its title and date. */
 export function RegisteredCover({ event }: { event: EventSummary }) {
   return (
-    <div className="relative h-full min-h-[340px] overflow-hidden rounded-2xl bg-ink text-page">
+    <div className="relative h-full min-h-[340px] overflow-hidden rounded-2xl bg-night text-chalk">
       <img src={event.cover} alt={`Cover for ${event.title}`} className="absolute inset-0 h-full w-full object-cover" />
-      <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-ink via-ink/60 to-ink/10" />
+      <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-night via-night/60 to-night/10" />
       <div className="relative flex h-full min-h-[340px] flex-col justify-end p-6 md:p-8">
-        <p className="eyebrow text-page/60">You're registered for</p>
+        <p className="eyebrow text-chalk/60">You're registered for</p>
         <h2 className="mt-3 text-[36px] font-light leading-[1.05] md:text-[44px]">{event.title}</h2>
-        <p className="mt-5 inline-flex items-center gap-2 self-start rounded-full border border-page/30 bg-ink/30 px-4 py-1.5 font-display text-sm font-semibold tracking-wide backdrop-blur-sm">
+        <p className="mt-5 inline-flex items-center gap-2 self-start rounded-full border border-chalk/30 bg-night/30 px-4 py-1.5 font-display text-sm font-semibold tracking-wide backdrop-blur-sm">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <rect x="3.5" y="5" width="17" height="15" rx="2" stroke="currentColor" strokeWidth="1.6" />
             <path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
@@ -55,7 +55,7 @@ export function RegisteredCover({ event }: { event: EventSummary }) {
 
 /**
  * What a registered runner sees: a dark "race pass" with their status, the run's details
- * on a ticket stub, and a live countdown. Sits in a dark card (`relative overflow-hidden bg-ink`).
+ * on a ticket stub, and a live countdown. Sits in a dark card (`relative overflow-hidden bg-night`).
  * `notch` is the page colour behind the card, so the ticket notches look cut out.
  */
 export function RacePass({
@@ -81,12 +81,12 @@ export function RacePass({
 }) {
   const badge =
     status === 'verified'
-      ? { text: 'Confirmed', cls: 'bg-page text-ink', dot: 'bg-ink' }
+      ? { text: 'Confirmed', cls: 'bg-chalk text-night', dot: 'bg-night' }
       : status === 'rejected'
         ? { text: 'Payment not accepted', cls: 'border border-[#f87171]/60 text-[#fca5a5]', dot: 'bg-[#f87171]' }
         : free
-          ? { text: 'Free entry', cls: 'border border-page/30 text-page', dot: 'bg-page' }
-          : { text: 'Payment under review', cls: 'border border-page/30 text-page', dot: 'bg-page animate-pulse' }
+          ? { text: 'Free entry', cls: 'border border-chalk/30 text-chalk', dot: 'bg-chalk' }
+          : { text: 'Payment under review', cls: 'border border-chalk/30 text-chalk', dot: 'bg-chalk animate-pulse' }
   const note =
     status === 'rejected'
       ? "We couldn't match your payment. Contact the organiser on WhatsApp."
@@ -119,12 +119,12 @@ export function RacePass({
   return (
     <div className="animate-rise">
       {/* Faint club mark behind the pass. */}
-      <span aria-hidden="true" className="pointer-events-none absolute -right-6 -top-10 select-none font-script text-[160px] leading-none text-page/[0.06]">
+      <span aria-hidden="true" className="pointer-events-none absolute -right-6 -top-10 select-none font-script text-[160px] leading-none text-chalk/[0.06]">
         7AM
       </span>
 
       <div className="relative flex flex-wrap items-center justify-between gap-3">
-        <p className="eyebrow text-page/50">Race pass</p>
+        <p className="eyebrow text-chalk/50">Race pass</p>
         <span className={cx('inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium', badge.cls)}>
           <span aria-hidden="true" className={cx('h-1.5 w-1.5 rounded-full', badge.dot)} />
           {badge.text}
@@ -134,12 +134,12 @@ export function RacePass({
       <h2 className="relative mt-8 text-[40px] font-light leading-[1.05] md:text-[52px]">
         {heading}
       </h2>
-      <p className="relative mt-3 text-[15px] text-page/70">
-        {lead} <span className="text-page">{event.title}</span>{leadEnd} {note}
+      <p className="relative mt-3 text-[15px] text-chalk/70">
+        {lead} <span className="text-chalk">{event.title}</span>{leadEnd} {note}
       </p>
 
       {/* Ticket stub: a perforated line with notches cut into the card's edges. */}
-      <div className="relative my-8 border-t border-dashed border-page/25">
+      <div className="relative my-8 border-t border-dashed border-chalk/25">
         <span aria-hidden="true" className={cx('absolute -left-9 -top-3 h-6 w-6 rounded-full md:-left-[52px]', notch)} />
         <span aria-hidden="true" className={cx('absolute -right-9 -top-3 h-6 w-6 rounded-full md:-right-[52px]', notch)} />
       </div>
@@ -147,7 +147,7 @@ export function RacePass({
       <dl className="relative grid grid-cols-2 gap-x-6 gap-y-6 md:grid-cols-4">
         {details.map((d) => (
           <div key={d.label} className="min-w-0">
-            <dt className="text-[11px] uppercase tracking-[0.18em] text-page/50">{d.label}</dt>
+            <dt className="text-[11px] uppercase tracking-[0.18em] text-chalk/50">{d.label}</dt>
             <dd className="mt-1.5 break-words font-display text-[17px] font-semibold leading-snug">{d.value}</dd>
           </div>
         ))}
@@ -156,27 +156,27 @@ export function RacePass({
         href={mapLink(event)}
         target="_blank"
         rel="noreferrer"
-        className="relative mt-4 inline-flex items-center gap-1.5 text-sm text-page/80 underline-offset-4 hover:text-page hover:underline"
+        className="relative mt-4 inline-flex items-center gap-1.5 text-sm text-chalk/80 underline-offset-4 hover:text-chalk hover:underline"
       >
         Directions on Google Maps <span aria-hidden="true">↗</span>
       </a>
 
-      <div className="relative mt-8 flex flex-col gap-6 rounded-xl bg-page/[0.06] p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="relative mt-8 flex flex-col gap-6 rounded-xl bg-chalk/[0.06] p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.18em] text-page/50">Starts in</p>
+          <p className="text-[11px] uppercase tracking-[0.18em] text-chalk/50">Starts in</p>
           <p className="mt-1 font-display text-[26px] font-semibold leading-none">{countdown}</p>
         </div>
         <div className="flex flex-wrap gap-3">
           <Link
             to="/profile"
-            className="inline-flex h-12 items-center gap-2 rounded-lg bg-page px-6 text-[15px] font-medium text-ink transition-transform hover:-translate-y-0.5"
+            className="inline-flex h-12 items-center gap-2 rounded-lg bg-chalk px-6 text-[15px] font-medium text-night transition-transform hover:-translate-y-0.5"
           >
             My profile <span aria-hidden="true">→</span>
           </Link>
           {showHome && (
             <Link
               to="/"
-              className="inline-flex h-12 items-center rounded-lg border border-page/30 px-6 text-[15px] font-medium text-page transition-colors hover:bg-page hover:text-ink"
+              className="inline-flex h-12 items-center rounded-lg border border-chalk/30 px-6 text-[15px] font-medium text-chalk transition-colors hover:bg-chalk hover:text-night"
             >
               Home
             </Link>
