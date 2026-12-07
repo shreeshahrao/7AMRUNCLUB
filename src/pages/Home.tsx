@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { InviteBanner } from '../components/InviteBanner'
-import { RacePass, RegisteredCover, useMyEntry } from '../components/RacePass'
+import { RacePass, RegisteredCover, useMyEntry, WholeCover } from '../components/RacePass'
 import { SketchXFlowBand } from '../components/SketchXFlowCredit'
 import { Footer, Nav } from '../components/SiteChrome'
 import { ButtonLink, Chip, PhotoVeil, Reveal, SectionHeader, cx } from '../components/ui'
@@ -384,8 +384,8 @@ function RegisteredRunCard({ e, entry, firstName }: { e: EventSummary; entry: My
 }
 
 /**
- * The published run, styled like Registration's race pass: the cover under a dark fade
- * with the title and date, beside a dark panel with the details and a live countdown.
+ * The published run, styled like Registration's race pass: the whole cover poster with the title
+ * and date under it, beside a dark panel with the details and a live countdown.
  */
 function NextRunCard({ e }: { e: EventSummary }) {
   const countdown = useCountdown(startsAt(e))
@@ -402,11 +402,10 @@ function NextRunCard({ e }: { e: EventSummary }) {
 
   return (
     <Reveal className="grid grid-cols-12 overflow-hidden rounded-2xl bg-night text-chalk shadow-[0_12px_40px_rgba(0,0,0,0.18)]">
-      {/* Cover under a dark fade, with the run and its date. */}
-      <div className="relative col-span-12 min-h-[300px] md:col-span-5 md:min-h-[560px]">
-        <img src={e.cover} alt={`${e.title} route`} className="absolute inset-0 h-full w-full object-cover" />
-        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-night via-night/50 to-night/5" />
-        <div className="relative flex h-full min-h-[300px] flex-col justify-end p-6 md:min-h-[560px] md:p-8">
+      {/* The whole cover poster (never cropped), with the run and its date under it. */}
+      <div className="relative col-span-12 flex flex-col md:col-span-5 md:min-h-[560px]">
+        <WholeCover src={e.cover} alt={`${e.title} poster`} className="aspect-[4/3] md:aspect-auto md:min-h-[260px] md:flex-1" />
+        <div className="relative flex flex-col p-6 md:p-8">
           <p className="eyebrow text-chalk/60">Next run</p>
           <p className="mt-3 text-[34px] font-light leading-[1.05] md:text-[40px]">{e.title}</p>
           <p className="mt-5 inline-flex items-center gap-2 self-start rounded-full border border-chalk/30 bg-night/30 px-4 py-1.5 font-display text-sm font-semibold tracking-wide backdrop-blur-sm">

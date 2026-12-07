@@ -32,13 +32,26 @@ export function useMyEntry(uid: string | undefined, eventId: string | undefined)
   return entry
 }
 
-/** The left card once registered: the run's cover under a dark fade, with its title and date. */
+/**
+ * The whole cover poster, never cropped: shown at its own shape, with a blurred copy filling any
+ * space around it. Posters carry their own text, so nothing is laid over them.
+ */
+export function WholeCover({ src, alt, className }: { src: string; alt: string; className?: string }) {
+  return (
+    <div className={cx('relative overflow-hidden bg-night', className)}>
+      <img src={src} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-2xl" />
+      <img src={src} alt={alt} className="absolute inset-0 h-full w-full object-contain" />
+    </div>
+  )
+}
+
+/** The left card once registered: the whole cover poster, then the run's title and date under it. */
 export function RegisteredCover({ event }: { event: EventSummary }) {
   return (
-    <div className="relative h-full min-h-[340px] overflow-hidden rounded-2xl bg-night text-chalk">
-      <img src={event.cover} alt={`Cover for ${event.title}`} className="absolute inset-0 h-full w-full object-cover" />
-      <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-night via-night/60 to-night/10" />
-      <div className="relative flex h-full min-h-[340px] flex-col justify-end p-6 md:p-8">
+    <div className="relative flex h-full min-h-[340px] flex-col overflow-hidden rounded-2xl bg-night text-chalk">
+      {/* Poster shape on phones; on wider screens it fills the card's height beside the race pass. */}
+      <WholeCover src={event.cover} alt={`Cover for ${event.title}`} className="aspect-[4/3] md:aspect-auto md:min-h-[260px] md:flex-1" />
+      <div className="relative flex flex-col p-6 md:p-8">
         <p className="eyebrow text-chalk/60">You're registered for</p>
         <h2 className="mt-3 text-[36px] font-light leading-[1.05] md:text-[44px]">{event.title}</h2>
         <p className="mt-5 inline-flex items-center gap-2 self-start rounded-full border border-chalk/30 bg-night/30 px-4 py-1.5 font-display text-sm font-semibold tracking-wide backdrop-blur-sm">
