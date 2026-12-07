@@ -55,6 +55,11 @@ async function fetchExtras(uid: string): Promise<ProfileExtras> {
   }
 }
 
+// Every useProfileExtras on screen re-reads after any save, so details saved in one place (e.g.
+// the first-sign-in "Complete your profile" popup) show at once everywhere else (the Profile page).
+const extrasListeners = new Set<() => void>()
+const profileChanged = () => extrasListeners.forEach((l) => l())
+
 /** undefined while loading. reload() re-reads after a save. */
 export function useProfileExtras(uid: string | undefined) {
   const [extras, setExtras] = useState<ProfileExtras | undefined>(undefined)
@@ -62,6 +67,10 @@ export function useProfileExtras(uid: string | undefined) {
     if (uid) fetchExtras(uid).then(setExtras)
   }, [uid])
   useEffect(reload, [reload])
+  useEffect(() => {
+    extrasListeners.add(reload)
+    return () => void extrasListeners.delete(reload)
+  }, [reload])
   return { extras, reload }
 }
 
@@ -92,7 +101,10 @@ export async function saveProfile(uid: string, input: ProfileInput): Promise<Sav
     .from('profiles')
     .update({ ...core, dob: input.dob, gender: input.gender, location: input.location, emergency_contact: input.emergencyContact })
     .eq('id', uid)
-  if (!error) return { ok: true }
+  if (!error) {
+    profileChanged()
+    return { ok: true }
+  }
   // 42703 / PGRST204: a newer column (dob, gender, location, emergency) doesn't exist yet. Save the rest.
   if (error.code === '42703' || error.code === 'PGRST204') {
     const retry = await supabase.from('profiles').update(core).eq('id', uid)
