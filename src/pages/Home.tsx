@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { InviteBanner } from '../components/InviteBanner'
 import { RacePass, RegisteredCover, useMyEntry, WholeCover } from '../components/RacePass'
@@ -137,12 +137,12 @@ function Hero({ upcoming }: { upcoming: Upcoming }) {
   )
 }
 
-function RoundButton({ dir, onClick }: { dir: 'prev' | 'next'; onClick: () => void }) {
+function RoundButton({ dir, onClick, what = 'moment' }: { dir: 'prev' | 'next'; onClick: () => void; what?: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={dir === 'prev' ? 'Previous moment' : 'Next moment'}
+      aria-label={dir === 'prev' ? `Previous ${what}` : `Next ${what}`}
       className="flex h-12 w-12 items-center justify-center rounded-full border border-ink text-ink transition-colors hover:bg-ink hover:text-page"
     >
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className={dir === 'prev' ? 'rotate-180' : ''}>
@@ -274,16 +274,77 @@ function PreviousEventCard({ event, index }: { event: EventSummary; index: numbe
   )
 }
 
+/**
+ * "02 · Archive" as a sliding row: one card further every few seconds, back to the start after
+ * the last. Swipe on phones, ← → beside the title on wider screens. It holds still while
+ * someone is hovering, touching or tabbing through it, while it's off screen, and for people
+ * who ask their device for less motion.
+ */
 function PreviousEvents() {
   const previousEvents = usePreviousEvents() // edited in Admin → Media
+  const row = useRef<HTMLDivElement>(null)
+  const [held, setHeld] = useState(false)
+  const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+  // On screen right now (not once-only like useInView); re-attached once the events have loaded.
+  const [inView, setInView] = useState(false)
+  useEffect(() => {
+    const el = row.current
+    if (!el) return
+    const io = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), { threshold: 0.25 })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [previousEvents.length])
+
+  // One card (plus the gap) to the left or right; past either end, wrap to the other end.
+  const step = useCallback((dir: 1 | -1) => {
+    const el = row.current
+    if (!el || !el.firstElementChild) return
+    const card = (el.firstElementChild as HTMLElement).offsetWidth + parseFloat(getComputedStyle(el).columnGap || '0')
+    const end = el.scrollWidth - el.clientWidth
+    if (dir === 1 && el.scrollLeft >= end - 4) el.scrollTo({ left: 0, behavior: 'smooth' })
+    else if (dir === -1 && el.scrollLeft <= 4) el.scrollTo({ left: end, behavior: 'smooth' })
+    else el.scrollBy({ left: dir * card, behavior: 'smooth' })
+  }, [])
+
+  const moving = previousEvents.length > 1 && inView && !held && !reduceMotion
+  useEffect(() => {
+    if (!moving) return
+    const id = window.setInterval(() => !document.hidden && step(1), 3500)
+    return () => window.clearInterval(id)
+  }, [moving, step])
+
   if (previousEvents.length === 0) return null
   return (
     <section className="bg-band py-16 md:py-28">
       <div className="container-site">
-        <SectionHeader eyebrow="02 · Archive" title="Previous Events" />
-        <div className="grid grid-cols-1 gap-12 sm:grid-cols-2 sm:gap-6 md:grid-cols-3">
+        <SectionHeader
+          eyebrow="02 · Archive"
+          title="Previous Events"
+          aside={
+            previousEvents.length > 1 && (
+              <div className="hidden gap-3 md:flex">
+                <RoundButton dir="prev" what="event" onClick={() => step(-1)} />
+                <RoundButton dir="next" what="event" onClick={() => step(1)} />
+              </div>
+            )
+          }
+        />
+        <div
+          ref={row}
+          // Cards snap into place; ~1.2 cards on phones (the next one peeks in), 2 on tablets, 3 from md.
+          className="-mx-6 flex snap-x snap-mandatory gap-6 overflow-x-auto scroll-px-6 px-6 pb-2 [scrollbar-width:none] md:mx-0 md:scroll-px-0 md:px-0 [&::-webkit-scrollbar]:hidden"
+          onPointerEnter={(e) => e.pointerType === 'mouse' && setHeld(true)}
+          onPointerLeave={(e) => e.pointerType === 'mouse' && setHeld(false)}
+          onTouchStart={() => setHeld(true)}
+          // After a swipe, pick up again a few seconds later.
+          onTouchEnd={() => window.setTimeout(() => setHeld(false), 4000)}
+          onFocus={() => setHeld(true)}
+          onBlur={() => setHeld(false)}
+        >
           {previousEvents.map((e, i) => (
-            <PreviousEventCard key={`${e.batch}-${e.title}`} event={e} index={i} />
+            <div key={`${e.batch}-${e.title}`} className="w-[82%] shrink-0 snap-start sm:w-[calc(50%-12px)] md:w-[calc((100%-48px)/3)]">
+              <PreviousEventCard event={e} index={i} />
+            </div>
           ))}
         </div>
       </div>
