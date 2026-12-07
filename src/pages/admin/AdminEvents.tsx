@@ -792,6 +792,7 @@ function ProofViewer({
   onClose,
   onSet,
   onReset,
+  startConfirming = false,
 }: {
   reg: AdminRegistrant
   feeInr: number
@@ -799,8 +800,10 @@ function ProofViewer({
   onSet: (s: Status) => void
   /** Deletes the registration so the runner can register again; resolves false if it failed. */
   onReset: () => Promise<boolean>
+  /** Opened from the row's Delete button: go straight to the "Reset … registration?" question. */
+  startConfirming?: boolean
 }) {
-  const [confirming, setConfirming] = useState(false)
+  const [confirming, setConfirming] = useState(startConfirming)
   const [resetting, setResetting] = useState(false)
   const [resetError, setResetError] = useState('')
   const firstName = reg.name.trim().split(/\s+/)[0]
@@ -892,6 +895,8 @@ function RegistrationsTab() {
   const [rf, setRf] = useState<RunnerFilter>(NO_FILTER)
   const [q, setQ] = useState('')
   const [viewing, setViewing] = useState<AdminRegistrant | null>(null)
+  // True when the popup was opened from a row's Delete button (asks to reset straight away).
+  const [askReset, setAskReset] = useState(false)
   const event = events?.find((e) => e.id === eventId)
 
   useEffect(() => {
@@ -1087,7 +1092,7 @@ function RegistrationsTab() {
               <td className="py-3 font-display font-semibold">{r.km}</td>
               <td className="whitespace-nowrap py-3 font-display font-semibold">{amountLabel(amountOf(r))}</td>
               <td className="py-3">
-                <button type="button" onClick={() => setViewing(r)} aria-label={`View payment from ${r.name}`}>
+                <button type="button" onClick={() => (setAskReset(false), setViewing(r))} aria-label={`View payment from ${r.name}`}>
                   {r.proof ? (
                     <img src={r.proof} alt="" className="h-10 w-14 rounded object-cover transition-transform hover:scale-110" />
                   ) : (
@@ -1117,6 +1122,16 @@ function RegistrationsTab() {
                       ↺
                     </button>
                   )}
+                  {/* Delete this registration (asks first), so the runner can register again. */}
+                  <button
+                    type="button"
+                    aria-label={`Delete ${r.name}'s registration`}
+                    title="Delete registration"
+                    onClick={() => (setAskReset(true), setViewing(r))}
+                    className="h-8 rounded-full border border-line px-3 text-xs text-muted transition-colors hover:border-[#dc2626] hover:text-[#dc2626]"
+                  >
+                    Delete
+                  </button>
                 </span>
               </td>
             </tr>
@@ -1130,7 +1145,8 @@ function RegistrationsTab() {
       {all.length > 0 && shown.length === 0 && <p className="py-10 text-center text-sm text-muted">No registrations match.</p>}
       {viewing && (
         <ProofViewer
-          key={viewing.id}
+          key={`${viewing.id}-${askReset}`}
+          startConfirming={askReset}
           reg={viewing}
           feeInr={event?.feeInr ?? 0}
           onClose={() => setViewing(null)}

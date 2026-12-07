@@ -5,7 +5,56 @@ import { FormBanner } from '../../components/forms'
 import { Button, PageHeaderBand } from '../../components/ui'
 import { formatLongDate, formatPhone } from '../../data/site'
 import { genderLabel } from '../../lib/profile'
-import { fetchRunners, type RunnerRow } from '../../lib/registrations'
+import { deleteRunner, fetchRunners, type RunnerRow } from '../../lib/registrations'
+
+/** "Delete this runner?" Says exactly what goes, since it can't be undone. */
+function ConfirmDeleteRunner({ runner, onClose, onDeleted }: { runner: RunnerRow; onClose: () => void; onDeleted: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  return (
+    <div role="dialog" aria-modal="true" aria-labelledby="delete-runner-title" className="fixed inset-0 z-[100] flex items-center justify-center bg-night/70 p-4" onClick={() => !busy && onClose()}>
+      <div className="w-full max-w-[460px] animate-rise rounded-2xl bg-page p-6 md:p-8" onClick={(e) => e.stopPropagation()}>
+        <p className="eyebrow text-faint">Delete runner</p>
+        <h2 id="delete-runner-title" className="mt-2 text-[26px] font-light capitalize leading-tight">
+          {runner.name}
+        </h2>
+        <p className="mt-1 text-sm text-faint">{runner.email}</p>
+        <ul className="mt-5 list-disc space-y-1.5 pl-5 text-[15px] text-muted">
+          <li>Their profile is removed.</li>
+          <li>
+            {runner.runs === 1 ? 'Their 1 registration is' : runner.runs ? `All ${runner.runs} of their registrations are` : 'Any registrations are'} deleted,
+            with the payment screenshots.
+          </li>
+          <li>If they sign in with Google again, they start as a new runner.</li>
+        </ul>
+        <p className="mt-4 text-sm font-medium text-ink">This can't be undone.</p>
+        {error && <p role="alert" className="mt-3 text-sm text-[#dc2626]">! {error}</p>}
+        <div className="mt-6 flex gap-3">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true)
+              setError('')
+              const failed = await deleteRunner(runner.id)
+              if (failed) {
+                setBusy(false)
+                return setError(failed)
+              }
+              onDeleted()
+            }}
+            className="h-12 flex-1 rounded-lg bg-[#dc2626] px-6 text-[15px] font-medium text-white transition-colors hover:bg-[#b91c1c] disabled:opacity-60"
+          >
+            {busy ? 'Deleting…' : 'Delete runner'}
+          </button>
+          <Button variant="outline" disabled={busy} onClick={onClose} className="h-12">
+            Cancel
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 const initialsOf = (name: string) =>
   name
@@ -22,6 +71,7 @@ export default function AdminRunners() {
   const [error, setError] = useState('')
   const [rf, setRf] = useState<RunnerFilter>(NO_FILTER)
   const [q, setQ] = useState('')
+  const [deleting, setDeleting] = useState<RunnerRow | null>(null)
 
   useEffect(() => {
     fetchRunners().then((rows) => {
@@ -126,7 +176,7 @@ export default function AdminRunners() {
                   <table className="mt-3 w-full text-left text-sm">
                     <thead className="sticky top-20 bg-page">
                       <tr className="border-b border-ink text-xs uppercase tracking-[0.12em] text-faint">
-                        {['Runner', 'Age', 'Gender', 'Location', 'Phone', 'Runs', 'First run', 'Joined'].map((h) => (
+                        {['Runner', 'Age', 'Gender', 'Location', 'Phone', 'Runs', 'First run', 'Joined', ''].map((h) => (
                           <th key={h} className="py-3 font-normal">
                             {h}
                           </th>
@@ -166,6 +216,17 @@ export default function AdminRunners() {
                           <td className="py-3 font-display font-semibold">{r.runs}</td>
                           <td className="py-3">{firstRunLabel[r.firstRun]}</td>
                           <td className="py-3 text-muted">{formatLongDate(r.joined.slice(0, 10))}</td>
+                          <td className="py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => setDeleting(r)}
+                              aria-label={`Delete ${r.name}`}
+                              title="Delete runner"
+                              className="h-8 rounded-full border border-line px-3 text-xs text-muted transition-colors hover:border-[#dc2626] hover:text-[#dc2626]"
+                            >
+                              Delete
+                            </button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -179,6 +240,16 @@ export default function AdminRunners() {
         </section>
       </main>
       <Footer />
+      {deleting && (
+        <ConfirmDeleteRunner
+          runner={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            setRunners((rs) => rs?.filter((r) => r.id !== deleting.id))
+            setDeleting(null)
+          }}
+        />
+      )}
     </>
   )
 }

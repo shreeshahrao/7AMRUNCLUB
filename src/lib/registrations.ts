@@ -262,6 +262,27 @@ export interface RunnerRow {
   firstRun: 'first' | 'returning' | 'unknown'
 }
 
+/**
+ * Admin → Runners "Delete": removes the runner's account, and with it their profile, every
+ * registration and invite (database cascade, migration 20261207120000), then their avatar and
+ * payment screenshots from storage. They can sign up again with Google as a new runner.
+ * Returns an error message, or null when it worked.
+ */
+export async function deleteRunner(id: string): Promise<string | null> {
+  // Note the files first: once the account is gone, the rows that point at them are too.
+  const [{ data: regs }, { data: profile }] = await Promise.all([
+    supabase.from('registrations').select('payment_path').eq('user_id', id),
+    supabase.from('profiles').select('avatar_path').eq('id', id).maybeSingle(),
+  ])
+  const { error } = await supabase.rpc('admin_delete_runner', { p_user: id })
+  if (error) return error.message || "Couldn't delete this runner. Check your internet and try again."
+  // A leftover file is harmless, so these don't fail the delete.
+  const proofs = (regs ?? []).flatMap((r) => (r.payment_path ? [r.payment_path as string] : []))
+  if (proofs.length) await supabase.storage.from('payment-proofs').remove(proofs)
+  if (profile?.avatar_path) await supabase.storage.from('avatars').remove([profile.avatar_path as string])
+  return null
+}
+
 /** Every signed-in runner, for Admin → Runners. */
 export async function fetchRunners(): Promise<RunnerRow[] | null> {
   const { data, error } = await supabase
