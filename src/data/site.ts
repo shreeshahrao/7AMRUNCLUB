@@ -53,7 +53,9 @@ export interface Photo {
   fit?: 'cover' | 'contain'
 }
 
-export const tagline = 'Run. Meet. Connect. Your pace. Your people.'
+// Two halves so the Home hero can put the second on its own line on phones.
+export const taglineParts = ['Run. Meet. Connect.', 'Your pace. Your people.'] as const
+export const tagline = taglineParts.join(' ')
 
 export const instagramUrl = 'https://www.instagram.com/7amrunclub/'
 export const whatsappCommunityUrl = 'https://chat.whatsapp.com/IP9wcxCUyevGJFgL2FpcY4'

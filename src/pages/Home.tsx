@@ -12,7 +12,7 @@ import {
   instagramUrl,
   stravaUrl,
   whatsappCommunityUrl,
-  tagline,
+  taglineParts,
   type EventSummary,
   type Photo,
 } from '../data/site'
@@ -112,7 +112,11 @@ function Hero({ upcoming }: { upcoming: Upcoming }) {
             Run Club
           </span>
         </h1>
-        <p className="mt-6 animate-rise text-lg font-medium [animation-delay:1.6s] md:mt-10 md:text-xl">{tagline}</p>
+        <p className="mt-6 animate-rise text-lg font-medium [animation-delay:1.6s] md:mt-10 md:text-xl">
+          {/* Phones: "Your pace. Your people." on its own line; one line from md up. */}
+          <span className="block md:inline">{taglineParts[0]}</span>{' '}
+          <span className="block md:inline">{taglineParts[1]}</span>
+        </p>
         {upcoming && <NextRunCountdown event={upcoming} />}
         <div className="mt-8 animate-rise [animation-delay:1.8s] [text-shadow:none]">
           <ButtonLink to="#upcoming" variant="pill">
