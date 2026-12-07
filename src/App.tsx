@@ -30,8 +30,13 @@ function SyncAddressBar() {
     if (!onSketchXFlow) return
     const url = pathname + search + hash
     if (url === window.location.pathname + window.location.search + window.location.hash) return
-    if (type === 'PUSH') window.history.pushState(null, '', url)
-    else window.history.replaceState(null, '', url)
+    try {
+      if (type === 'PUSH') window.history.pushState(null, '', url)
+      else window.history.replaceState(null, '', url)
+    } catch {
+      // SketchXFlow's import preview runs the app in a sandboxed srcdoc/blob frame, where
+      // rewriting the URL throws a SecurityError. The bar just doesn't follow there.
+    }
   }, [pathname, search, hash, type])
   useEffect(() => {
     if (!onSketchXFlow) return
