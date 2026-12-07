@@ -41,6 +41,16 @@ const PREVIEW: Record<Slot, string> = {
   login: 'aspect-[4/5]',
 }
 
+// Crop shape for Replace, the same as the preview above (saved at up to 2000px, like uploads).
+const CROP_ASPECT: Record<Slot, number> = {
+  hero: 16 / 9,
+  hero_mobile: 9 / 16,
+  home_carousel: 16 / 9,
+  gallery_carousel: 21 / 9,
+  gallery: 4 / 3,
+  login: 4 / 5,
+}
+
 // Which part of a photo stays in view when it's cropped. A wide photo in a wide frame is
 // trimmed top/bottom (pick up–down); a tall photo on a phone is trimmed left/right (pick
 // across). Stored as one CSS object-position, "<across> <up-down>", e.g. "left 30%".
@@ -134,14 +144,22 @@ function PhotoCard({
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
   const replace = useRef<HTMLInputElement>(null)
+  // The picked replacement, while the crop window is open.
+  const [cropping, setCropping] = useState<File | null>(null)
   const dirty = caption !== photo.caption || alt !== photo.alt || position !== (photo.position ?? 'center') || fit !== (photo.fit ?? 'cover')
   const carousel = slot === 'home_carousel' || slot === 'gallery_carousel'
 
-  async function save(file?: File) {
+  /** `framed`: the new file was cropped to this spot's exact shape, so it fills the frame centred. */
+  async function save(file?: File, framed = false) {
     setBusy(true)
     setNote('')
+    const place = framed ? { position: 'center', fit: 'cover' as const } : { position, fit }
+    if (framed) {
+      setPosition(place.position)
+      setFit(place.fit)
+    }
     try {
-      onSaved(await updateSitePhoto(photo, { caption: caption.trim(), alt: alt.trim(), position, fit, file }))
+      onSaved(await updateSitePhoto(photo, { caption: caption.trim(), alt: alt.trim(), ...place, file }))
       setNote('✓ Saved')
     } catch (err) {
       setNote(errorText(err))
@@ -238,9 +256,32 @@ function PhotoCard({
           onChange={(e) => {
             const f = e.target.files?.[0]
             e.target.value = ''
-            if (f) save(f)
+            if (f) setCropping(f)
           }}
         />
+        {/* Crop to this spot's shape first; "Use without cropping" keeps the whole photo. */}
+        {cropping && (
+          <CropDialog
+            file={cropping}
+            spec={{ aspect: CROP_ASPECT[slot], maxSize: 2000, type: 'image/jpeg' }}
+            title="Replace photo"
+            onDone={(cropped) => {
+              setCropping(null)
+              if (cropped) save(cropped, true)
+            }}
+            onSkip={() => {
+              const original = cropping
+              setCropping(null)
+              save(original)
+            }}
+            // e.g. HEIC outside Safari: the browser can't draw it to crop, so upload it as it is.
+            onUnreadable={() => {
+              const original = cropping
+              setCropping(null)
+              save(original)
+            }}
+          />
+        )}
         <div className="ml-auto flex gap-1">
           <button type="button" disabled={first || busy} onClick={() => onMove(-1)} aria-label="Move earlier" className="h-10 w-10 rounded-lg border border-line hover:bg-pill disabled:opacity-30">
             ↑
@@ -280,23 +321,41 @@ function SlotManager({ slot }: { slot: Slot }) {
     }
   }, [slot])
 
-  async function add(files: File[]) {
+  // Picked photos waiting for the crop window, shown one at a time (first in the list).
+  const [toCrop, setToCrop] = useState<File[]>([])
+  const cropTotal = useRef(0)
+  // Uploads run one after another in the order the photos were decided, so their order holds.
+  const uploads = useRef(Promise.resolve())
+  const sortNext = useRef(0)
+  const pending = useRef(0)
+
+  function add(files: File[]) {
     const ok = files.filter((f) => IMAGE_TYPES.includes(f.type))
     if (ok.length < files.length) setError('Some files were skipped: use JPG, PNG or WebP.')
     else setError('')
-    let sort = Math.max(0, ...(photos ?? []).map((p) => p.sort))
-    for (const [i, f] of ok.entries()) {
-      setProgress(`Uploading ${i + 1} of ${ok.length}…`)
-      sort += 10
+    sortNext.current = Math.max(sortNext.current, 0, ...(photos ?? []).map((p) => p.sort))
+    cropTotal.current = ok.length
+    setToCrop(ok)
+  }
+
+  /** Called for the photo in the crop window: upload it (cropped or whole), or null to leave it out. */
+  function decide(file: File | null) {
+    setToCrop((q) => q.slice(1))
+    if (!file) return
+    pending.current += 1
+    setProgress(`Uploading ${pending.current}…`)
+    uploads.current = uploads.current.then(async () => {
+      sortNext.current += 10
       try {
-        const added = await addSitePhoto(slot, f, sort, { caption: '', alt: '' })
+        const added = await addSitePhoto(slot, file, sortNext.current, { caption: '', alt: '' })
         setPhotos((ps) => [...(ps ?? []), added])
       } catch (err) {
         setError(errorText(err))
-        break
+      } finally {
+        pending.current -= 1
+        setProgress(pending.current ? `Uploading ${pending.current}…` : '')
       }
-    }
-    setProgress('')
+    })
   }
 
   async function move(index: number, dir: -1 | 1) {
@@ -338,6 +397,19 @@ function SlotManager({ slot }: { slot: Slot }) {
               if (files.length) add(files)
             }}
           />
+          {/* Each picked photo in turn: crop to this spot's shape, use it whole, or leave it out (Cancel). */}
+          {toCrop[0] && (
+            <CropDialog
+              key={`${toCrop[0].name}-${toCrop.length}`}
+              file={toCrop[0]}
+              spec={{ aspect: CROP_ASPECT[slot], maxSize: 2000, type: 'image/jpeg' }}
+              title={cropTotal.current > 1 ? `Add photo ${cropTotal.current - toCrop.length + 1} of ${cropTotal.current}` : 'Add photo'}
+              onDone={(cropped) => decide(cropped)}
+              onSkip={() => decide(toCrop[0])}
+              // e.g. HEIC outside Safari: the browser can't draw it to crop, so it's added as it is.
+              onUnreadable={() => decide(toCrop[0])}
+            />
+          )}
         </>
       }
     >

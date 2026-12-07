@@ -47,12 +47,15 @@ export function CropDialog({
   title,
   onDone,
   onUnreadable,
+  onSkip,
 }: {
   file: File
   spec: CropSpec
   title: string
   onDone: (cropped: File | null) => void
   onUnreadable: () => void
+  /** Offers "Use without cropping" (site photos that may be shown whole); the caller uploads the original. */
+  onSkip?: () => void
 }) {
   const [src, setSrc] = useState<string | null>(null)
   const [crop, setCrop] = useState<Point>({ x: 0, y: 0 })
@@ -138,6 +141,11 @@ export function CropDialog({
             Cancel
           </Button>
         </div>
+        {onSkip && (
+          <button type="button" disabled={busy} onClick={onSkip} className="mt-4 w-full text-sm text-muted underline underline-offset-4 hover:text-ink">
+            Use without cropping
+          </button>
+        )}
       </div>
     </div>
   )
