@@ -43,6 +43,7 @@ export async function fetchUpcomingEvent(): Promise<EventSummary | null> {
     distances: e.distances as Distance[],
     feeInr: e.fee_inr,
     cover: e.cover_path ? publicMediaUrl(e.cover_path) : stayTunedCover,
+    gallery: ((e.gallery_paths ?? []) as string[]).map(publicMediaUrl),
     registered: 0, // not shared with visitors
     full: isFull === true,
     maxRunners: e.max_runners,

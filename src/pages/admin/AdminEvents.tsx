@@ -136,8 +136,112 @@ function ImagePicker({
   )
 }
 
+const GALLERY_MAX = 10 // matches the check in migration 20261209000000
+
+/**
+ * Scales a carousel image down to 2000px on its longest side as a JPEG, so a phone photo or a
+ * 2x poster export doesn't weigh down Home. Never cropped: posters carry their own text.
+ * An image the browser can't read (HEIC outside Safari) is returned as it is.
+ */
+async function shrinkImage(file: File): Promise<File> {
+  const url = URL.createObjectURL(file)
+  try {
+    const img = new Image()
+    img.src = url
+    await img.decode()
+    const scale = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(img.naturalWidth * scale)
+    canvas.height = Math.round(img.naturalHeight * scale)
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#ffffff' // transparent PNGs get a solid background
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.88))
+    return blob ? new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }) : file
+  } catch {
+    return file
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+/** A carousel image: already saved (path) or just picked (file). */
+type GalleryItem = { url: string; path?: string; file?: File }
+
+/** More images after the cover, shown as a carousel on Home and Registration. Order is the carousel order. */
+function GalleryPicker({
+  items,
+  onChange,
+  onError,
+}: {
+  items: GalleryItem[]
+  onChange: (items: GalleryItem[]) => void
+  onError: (message: string) => void
+}) {
+  const move = (i: number, d: number) => {
+    const next = [...items]
+    ;[next[i], next[i + d]] = [next[i + d], next[i]]
+    onChange(next)
+  }
+  const btn =
+    'flex h-7 w-7 items-center justify-center rounded-full bg-night/70 text-[13px] text-chalk backdrop-blur-sm transition-colors hover:bg-night disabled:opacity-30'
+  return (
+    <div>
+      <span className="mb-1 block text-sm font-normal">More images (optional)</span>
+      <p className="mb-3 text-[13px] text-faint">
+        Shown after the cover as a carousel on Home and Registration, in this order. Up to {GALLERY_MAX}. Not cropped.
+      </p>
+      <div className="grid grid-cols-3 gap-3">
+        {items.map((it, i) => (
+          <div key={it.url} className="relative aspect-[4/5] overflow-hidden rounded-lg bg-band">
+            <img src={it.url} alt={`Carousel image ${i + 2}`} className="h-full w-full object-cover" />
+            <span className="absolute left-1.5 top-1.5 rounded-full bg-night/70 px-2 py-0.5 text-[11px] font-medium text-chalk">{i + 2}</span>
+            <button type="button" aria-label={`Remove image ${i + 2}`} onClick={() => onChange(items.filter((_, j) => j !== i))} className={cx(btn, 'absolute right-1.5 top-1.5')}>
+              ✕
+            </button>
+            <div className="absolute inset-x-1.5 bottom-1.5 flex justify-between">
+              <button type="button" aria-label={`Move image ${i + 2} earlier`} disabled={i === 0} onClick={() => move(i, -1)} className={btn}>
+                ←
+              </button>
+              <button type="button" aria-label={`Move image ${i + 2} later`} disabled={i === items.length - 1} onClick={() => move(i, 1)} className={btn}>
+                →
+              </button>
+            </div>
+          </div>
+        ))}
+        {items.length < GALLERY_MAX && (
+          <label className="flex aspect-[4/5] cursor-pointer items-center justify-center rounded-lg border border-dashed border-faint bg-band text-center text-sm text-faint transition-colors hover:border-ink">
+            ↑ Add images
+            <input
+              type="file"
+              multiple
+              accept={EVENT_IMAGE_TYPES.join(',')}
+              className="sr-only"
+              onChange={async (e) => {
+                const picked = [...(e.target.files ?? [])]
+                e.target.value = '' // so picking the same files again still fires
+                if (!picked.length) return
+                const bad = picked.find((f) => !EVENT_IMAGE_TYPES.includes(f.type))
+                if (bad) return onError(`${bad.name} isn't a JPG, PNG or WebP image.`)
+                const big = picked.find((f) => f.size > EVENT_IMAGE_MAX_BYTES)
+                if (big) return onError(`${big.name} is over 15 MB. Choose a smaller image.`)
+                const room = GALLERY_MAX - items.length
+                onError(picked.length > room ? `Only ${GALLERY_MAX} images fit in the carousel; added the first ${room}.` : '')
+                const files = await Promise.all(picked.slice(0, room).map(shrinkImage))
+                onChange([...items, ...files.map((file) => ({ url: URL.createObjectURL(file), file }))])
+              }}
+            />
+          </label>
+        )}
+      </div>
+    </div>
+  )
+}
+
 /** Uploads an event image to the public-media bucket and returns its storage path. */
-async function uploadEventImage(file: File, kind: 'cover' | 'qr') {
+async function uploadEventImage(file: File, kind: 'cover' | 'qr' | 'gallery') {
   const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg'
   const path = `events/${kind}-${newId()}.${ext}`
   const { error } = await supabase.storage.from('public-media').upload(path, file, { contentType: file.type })
@@ -302,6 +406,7 @@ function EventTab() {
   // Opens the next upcoming run for editing (or a blank form when there is none).
   const [f, setF] = useState(blankEvent)
   const [cover, setCover] = useState<{ url: string; file?: File } | null>(null)
+  const [gallery, setGallery] = useState<GalleryItem[]>([])
   // Up to three highlights for the Home card; rows left blank are not shown.
   const [highlights, setHighlights] = useState(blankHighlights)
   const setHighlight = (i: number, key: 'title' | 'detail', value: string) =>
@@ -366,6 +471,7 @@ function EventTab() {
       setF(blankEvent())
       setHighlights(blankHighlights())
       setCover(null)
+      setGallery([])
       setQr(null)
       setPaths({})
       setEventId(null)
@@ -388,6 +494,7 @@ function EventTab() {
     })
     setHighlights([0, 1, 2].map((i) => ev.highlights[i] ?? { title: '', detail: '' }))
     setCover(ev.coverPath ? { url: publicMediaUrl(ev.coverPath) } : null)
+    setGallery(ev.galleryPaths.map((path) => ({ url: publicMediaUrl(path), path })))
     setQr(ev.qrPath ? { url: publicMediaUrl(ev.qrPath) } : null)
     setPaths({ cover: ev.coverPath ?? undefined, qr: ev.qrPath ?? undefined })
     setEventId(duplicate ? null : ev.id)
@@ -422,6 +529,10 @@ function EventTab() {
       const coverPath = cover?.file && !paths.cover ? await uploadEventImage(cover.file, 'cover') : paths.cover
       const qrPath = qr?.file && !paths.qr ? await uploadEventImage(qr.file, 'qr') : paths.qr
       setPaths({ cover: coverPath, qr: qrPath })
+      const galleryItems = await Promise.all(
+        gallery.map(async (it) => (it.path ? it : { ...it, path: await uploadEventImage(it.file!, 'gallery') })),
+      )
+      setGallery(galleryItems) // a retry after a failed save doesn't upload them again
       const row = {
         title: f.title.trim(),
         details: f.details.trim(),
@@ -434,6 +545,11 @@ function EventTab() {
         upi_id: f.upi.trim() || null,
         cover_path: coverPath ?? null,
         qr_path: qrPath ?? null,
+        // Only sent when there are images to save or remove, so runs without a carousel still
+        // save on a database that hasn't had the event_gallery migration yet.
+        ...(galleryItems.length || events?.find((ev) => ev.id === eventId)?.galleryPaths.length
+          ? { gallery_paths: galleryItems.map((it) => it.path!) }
+          : {}),
         max_runners: f.max ? Number(f.max) : null,
         registration_open: f.open,
         status: mode === 'publish' ? 'published' : 'draft',
@@ -468,6 +584,8 @@ function EventTab() {
             ? 'The cover or QR image is too large. Choose one under 15 MB.'
             : /highlights/.test(msg)
               ? "The database isn't ready for highlights yet. Run the event_highlights migration in Supabase, then try again."
+              : /gallery_paths/.test(msg)
+                ? "The database isn't ready for carousel images yet. Run the event_gallery migration in Supabase, then try again."
               : /row-level security|permission/i.test(msg)
                 ? 'Only admins can save events. Sign in with an admin account.'
                 : `Couldn't save the event: ${msg || 'check your internet and try again.'}`,
@@ -610,6 +728,7 @@ function EventTab() {
               />
               <Hint k="cover" />
             </div>
+            <GalleryPicker items={gallery} onChange={setGallery} onError={setError} />
             <div className="flex gap-5">
               <ImagePicker
                 label="Payment QR code"

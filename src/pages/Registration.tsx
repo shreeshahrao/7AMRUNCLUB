@@ -1,7 +1,7 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
-import { RacePass, RegisteredCover } from '../components/RacePass'
+import { EventCarousel, RacePass, RegisteredCover } from '../components/RacePass'
 import { SketchXFlowBand } from '../components/SketchXFlowCredit'
 import { Footer, Nav } from '../components/SiteChrome'
 import { FormBanner, PhoneField, TextField } from '../components/forms'
@@ -391,7 +391,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                 <RegisteredCover event={event} />
               ) : (
               <div className="overflow-hidden rounded-2xl bg-page">
-                <img src={event.cover} alt={`Cover for ${event.title}`} className="aspect-[4/3] w-full object-cover" />
+                <EventCarousel event={event} className="aspect-[4/3] w-full" />
                 <div className="p-6">
                   <p className="eyebrow text-faint">Register for</p>
                   <h2 className="mt-2 text-[30px] font-light leading-tight">{event.title}</h2>

@@ -45,12 +45,81 @@ export function WholeCover({ src, alt, className }: { src: string; alt: string; 
   )
 }
 
+const arrowCls =
+  'absolute top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-night/60 text-chalk backdrop-blur-sm transition-colors hover:bg-night/85 focus-visible:outline-2 focus-visible:outline-chalk'
+
+/**
+ * The cover, then any more images the admin added, as a swipeable carousel. Each image is shown
+ * whole (WholeCover). With only a cover it is just the cover: no arrows or dots.
+ */
+export function EventCarousel({ event, className }: { event: EventSummary; className?: string }) {
+  const images = [event.cover, ...(event.gallery ?? [])]
+  const [at, setAt] = useState(0)
+  const [touchX, setTouchX] = useState<number | null>(null)
+  const n = images.length
+  const i = Math.min(at, n - 1) // the admin may have removed images since
+  if (n === 1) return <WholeCover src={event.cover} alt={`Cover for ${event.title}`} className={className} />
+  const go = (d: number) => setAt((i + d + n) % n)
+  return (
+    <div
+      role="region"
+      aria-roledescription="carousel"
+      aria-label={`${event.title} images`}
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowLeft') go(-1)
+        if (e.key === 'ArrowRight') go(1)
+      }}
+      onTouchStart={(e) => setTouchX(e.touches[0].clientX)}
+      onTouchEnd={(e) => {
+        if (touchX === null) return
+        const dx = e.changedTouches[0].clientX - touchX
+        if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1)
+        setTouchX(null)
+      }}
+      className={cx('relative overflow-hidden bg-night outline-none', className)}
+    >
+      {images.map((src, k) => (
+        <div
+          key={src}
+          aria-hidden={k !== i}
+          className={cx('absolute inset-0 transition-opacity duration-500', k === i ? 'opacity-100' : 'pointer-events-none opacity-0')}
+        >
+          <WholeCover src={src} alt={k === 0 ? `Cover for ${event.title}` : `${event.title}, image ${k + 1} of ${n}`} className="h-full w-full" />
+        </div>
+      ))}
+      <button type="button" aria-label="Previous image" onClick={() => go(-1)} className={cx(arrowCls, 'left-3')}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      <button type="button" aria-label="Next image" onClick={() => go(1)} className={cx(arrowCls, 'right-3')}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      <div className="absolute inset-x-0 bottom-3 z-10 flex justify-center gap-1.5">
+        {images.map((src, k) => (
+          <button
+            key={src}
+            type="button"
+            aria-label={`Show image ${k + 1} of ${n}`}
+            aria-current={k === i}
+            onClick={() => setAt(k)}
+            className={cx('h-1.5 rounded-full transition-all', k === i ? 'w-5 bg-chalk' : 'w-1.5 bg-chalk/50 hover:bg-chalk/80')}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /** The left card once registered: the whole cover poster, then the run's title and date under it. */
 export function RegisteredCover({ event }: { event: EventSummary }) {
   return (
     <div className="relative flex h-full min-h-[340px] flex-col overflow-hidden rounded-2xl bg-night text-chalk">
       {/* Poster shape on phones; on wider screens it fills the card's height beside the race pass. */}
-      <WholeCover src={event.cover} alt={`Cover for ${event.title}`} className="aspect-[4/3] md:aspect-auto md:min-h-[260px] md:flex-1" />
+      <EventCarousel event={event} className="aspect-[4/3] md:aspect-auto md:min-h-[260px] md:flex-1" />
       <div className="relative flex flex-col p-6 md:p-8">
         <p className="eyebrow text-chalk/60">You're registered for</p>
         <h2 className="mt-3 text-[36px] font-light leading-[1.05] md:text-[44px]">{event.title}</h2>

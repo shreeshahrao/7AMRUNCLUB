@@ -18,6 +18,8 @@ export interface EventSummary {
   distances: Distance[]
   feeInr: number
   cover: string
+  /** More images the admin added after the cover; Home and Registration show them as a carousel. */
+  gallery?: string[]
   registered: number
   maxRunners: number | null
   /** The admin's "Registrations open" switch; missing on the sample runs (treated as open). */

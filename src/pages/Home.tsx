@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { InviteBanner } from '../components/InviteBanner'
-import { RacePass, RegisteredCover, useMyEntry, WholeCover } from '../components/RacePass'
+import { EventCarousel, RacePass, RegisteredCover, useMyEntry } from '../components/RacePass'
 import { SketchXFlowBand } from '../components/SketchXFlowCredit'
 import { Footer, Nav } from '../components/SiteChrome'
 import { ButtonLink, Chip, PhotoVeil, Reveal, SectionHeader, cx } from '../components/ui'
@@ -496,7 +496,7 @@ function NextRunCard({ e }: { e: EventSummary }) {
     <Reveal className="grid grid-cols-12 overflow-hidden rounded-2xl bg-night text-chalk shadow-[0_12px_40px_rgba(0,0,0,0.18)]">
       {/* The whole cover poster (never cropped), with the run and its date under it. */}
       <div className="relative col-span-12 flex flex-col md:col-span-5 md:min-h-[560px]">
-        <WholeCover src={e.cover} alt={`${e.title} poster`} className="aspect-[4/3] md:aspect-auto md:min-h-[260px] md:flex-1" />
+        <EventCarousel event={e} className="aspect-[4/3] md:aspect-auto md:min-h-[260px] md:flex-1" />
         <div className="relative flex flex-col p-6 md:p-8">
           <p className="eyebrow text-chalk/60">Next run</p>
           <p className="mt-3 text-[34px] font-light leading-[1.05] md:text-[40px]">{e.title}</p>

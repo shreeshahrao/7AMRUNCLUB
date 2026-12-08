@@ -110,6 +110,8 @@ export interface AdminEventOption {
   details: string
   upiId: string | null
   coverPath: string | null
+  /** Carousel images after the cover, in order. */
+  galleryPaths: string[]
   qrPath: string | null
   maxRunners: number | null
   registrationOpen: boolean
@@ -169,6 +171,7 @@ export async function fetchAdminEvents(): Promise<AdminEventOption[]> {
     details: e.details ?? '',
     upiId: e.upi_id,
     coverPath: e.cover_path,
+    galleryPaths: (e.gallery_paths ?? []) as string[],
     qrPath: e.qr_path,
     maxRunners: e.max_runners,
     registrationOpen: e.registration_open,
@@ -372,7 +375,7 @@ export async function deleteEvent(ev: AdminEventOption): Promise<{ ok: true } | 
   // Files last, once the rows are gone; a leftover file is harmless, a missing one isn't.
   const proofs = regs.flatMap((r) => (r.payment_path ? [r.payment_path as string] : []))
   if (proofs.length) await supabase.storage.from('payment-proofs').remove(proofs)
-  const images = [ev.coverPath, ev.qrPath].filter((p): p is string => !!p)
+  const images = [ev.coverPath, ev.qrPath, ...ev.galleryPaths].filter((p): p is string => !!p)
   if (images.length) await supabase.storage.from('public-media').remove(images)
   return { ok: true }
 }
