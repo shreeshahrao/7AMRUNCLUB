@@ -98,10 +98,17 @@ const mobileLinkClass = (active: boolean) =>
 /** 80px public nav. Over the Home hero it starts transparent; it hides on scroll down. */
 export function Nav({ overHero = false }: { overHero?: boolean }) {
   const { hidden, scrolled } = useScrollDirection()
-  const signedIn = !!useSession()
+  const session = useSession()
+  const signedIn = !!session
   const [open, setOpen] = useState(false)
   const solid = !overHero || scrolled || open
-  const links = [...publicLinks, signedIn ? { to: '/profile', label: 'Profile' } : { to: '/login', label: 'Login' }]
+  // Admins get their dashboard here; the runner Profile page isn't theirs.
+  const account = !session
+    ? { to: '/login', label: 'Login' }
+    : session.role === 'admin'
+      ? { to: '/admin', label: 'Admin' }
+      : { to: '/profile', label: 'Profile' }
+  const links = [...publicLinks, account]
   return (
     <header
       className={cx(

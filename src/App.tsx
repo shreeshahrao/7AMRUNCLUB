@@ -123,6 +123,12 @@ function RequireRunner({ children }: { children: ReactNode }) {
   return children
 }
 
+/** The runner Profile page; admins opening it (an old link, a refresh) go to their dashboard instead. */
+function RunnerProfile() {
+  if (useSession()?.role === 'admin') return <Navigate to="/admin" replace />
+  return <Profile />
+}
+
 /** Admin pages. The real protection is Supabase Row Level Security (supabase/migrations); this only routes. */
 function RequireAdmin({ children }: { children: ReactNode }) {
   const session = useSession()
@@ -149,7 +155,7 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path="/register" element={<RequireRunner><Registration /></RequireRunner>} />
         <Route path="/gallery" element={<Gallery />} />
-        <Route path="/profile" element={<RequireRunner><Profile /></RequireRunner>} />
+        <Route path="/profile" element={<RequireRunner><RunnerProfile /></RequireRunner>} />
         {/* The only sign-in screen (Google), for runners and admins alike. */}
         <Route path="/login" element={<Login />} />
         <Route path="/admin" element={<RequireAdmin><AdminEvents /></RequireAdmin>} />
