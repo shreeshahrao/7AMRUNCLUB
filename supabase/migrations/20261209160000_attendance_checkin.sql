@@ -10,7 +10,9 @@ alter table public.registrations
   -- volatile default: every existing row gets its own code too
   add column if not exists checkin_token uuid not null default gen_random_uuid(),
   add column if not exists attended_at timestamptz,
-  add column if not exists attended_by uuid references public.profiles (id) on delete set null;
+  -- which admin scanned them in; deliberately NOT a foreign key to profiles: a second link from
+  -- registrations to profiles breaks every profiles(*) embed (PGRST201). See 20261209170000.
+  add column if not exists attended_by uuid;
 
 create unique index if not exists registrations_checkin_token_key on public.registrations (checkin_token);
 
