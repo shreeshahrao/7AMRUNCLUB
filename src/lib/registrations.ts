@@ -467,7 +467,9 @@ export async function fetchRegistrants(eventId: string): Promise<AdminRegistrant
   const { data, error } = await supabase
     .from('registrations')
     // '*' so this keeps working whichever optional columns (ran_before, gender, …) exist yet.
-    .select('*, profiles(*)')
+    // The runner's profile, by name of the link: a bare profiles(*) breaks (PGRST201) as soon as
+    // registrations gets any second link to profiles.
+    .select('*, profiles!registrations_user_id_fkey(*)')
     .eq('event_id', eventId)
     .order('created_at', { ascending: false })
   if (error || !data) return null

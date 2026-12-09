@@ -17,4 +17,8 @@ const anonKey = envValues.find(isKey) ?? SUPABASE_PUBLISHABLE_KEY
 
 export const supabase = createClient(url, anonKey, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+  // Always ask the server, never the browser's HTTP cache. Some API answers (e.g. a 300 error)
+  // may be cached by the browser and replayed long after the cause is fixed: an admin's
+  // Registrations list kept showing a schema error that had already been fixed (9 Dec).
+  global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) },
 })
