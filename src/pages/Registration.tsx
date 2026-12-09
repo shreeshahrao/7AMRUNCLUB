@@ -391,7 +391,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                 <RegisteredCover event={event} />
               ) : (
               <div className="overflow-hidden rounded-2xl bg-page">
-                <EventCarousel event={event} className="aspect-[4/3] w-full" />
+                <EventCarousel event={event} className="aspect-[var(--cover-ratio)] w-full" />
                 <div className="p-6">
                   <p className="eyebrow text-faint">Register for</p>
                   <h2 className="mt-2 text-[30px] font-light leading-tight">{event.title}</h2>

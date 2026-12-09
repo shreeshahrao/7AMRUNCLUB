@@ -1,17 +1,33 @@
 import { useEffect, useState } from 'react'
 import Cropper, { type Area, type Point } from 'react-easy-crop'
-import { Button } from './ui'
+import { Button, cx } from './ui'
 
 export interface CropSpec {
-  aspect: number // width / height
+  aspect: number // width / height; the one selected to begin with when `ratios` offers a choice
+  /** Shapes the admin can switch between in the dialog. One fixed shape when left out. */
+  ratios?: { label: string; value: number }[]
   round?: boolean // circle guide (profile photos); the saved image is still square
   /** Longest side of the saved image, in pixels. */
   maxSize: number
   type: 'image/jpeg' | 'image/png'
 }
 
+/**
+ * The only shapes an event cover may be: a story poster or a portrait one. The carousel images
+ * after it are cropped to whichever the cover is (Admin → Event), and everywhere a cover is
+ * shown takes the shape of the image (lib/hooks useImageRatio), so the card fits the poster.
+ */
+export const COVER_RATIOS = [
+  { label: '9:16', value: 9 / 16 },
+  { label: '3:4', value: 3 / 4 },
+]
+export type CoverShape = (typeof COVER_RATIOS)[number]
+
+/** Which cover shape an image is (allowing for a pixel of rounding), or null if neither. */
+export const coverShapeOf = (ratio: number) => COVER_RATIOS.find((r) => Math.abs(r.value - ratio) < 0.02) ?? null
+
 export const CROPS = {
-  cover: { aspect: 4 / 3, maxSize: 1600, type: 'image/jpeg' },
+  cover: { aspect: 9 / 16, ratios: COVER_RATIOS, maxSize: 1600, type: 'image/jpeg' },
   qr: { aspect: 1, maxSize: 1024, type: 'image/png' }, // PNG keeps the code sharp enough to scan
   avatar: { aspect: 1, round: true, maxSize: 512, type: 'image/jpeg' },
 } satisfies Record<string, CropSpec>
@@ -52,12 +68,14 @@ export function CropDialog({
   file: File
   spec: CropSpec
   title: string
-  onDone: (cropped: File | null) => void
+  /** `aspect` is the shape it was cropped to (the one picked, when the spec offers a choice). */
+  onDone: (cropped: File | null, aspect?: number) => void
   onUnreadable: () => void
   /** Offers "Use without cropping" (site photos that may be shown whole); the caller uploads the original. */
   onSkip?: () => void
 }) {
   const [src, setSrc] = useState<string | null>(null)
+  const [aspect, setAspect] = useState(spec.aspect)
   const [crop, setCrop] = useState<Point>({ x: 0, y: 0 })
   const [zoom, setZoom] = useState(1)
   const [area, setArea] = useState<Area | null>(null)
@@ -94,7 +112,7 @@ export function CropDialog({
     if (!area || !src) return
     setBusy(true)
     try {
-      onDone(await cropToFile(src, area, spec, file.name))
+      onDone(await cropToFile(src, area, spec, file.name), aspect)
     } catch {
       onUnreadable()
     }
@@ -105,12 +123,36 @@ export function CropDialog({
       <div className="w-full max-w-[560px] animate-rise rounded-2xl bg-page p-5 md:p-8">
         <p className="eyebrow text-faint">Crop</p>
         <h2 className="mt-2 text-[24px] font-light leading-tight md:text-[28px]">{title}</h2>
+        {spec.ratios && spec.ratios.length > 1 && (
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <span className="mr-1 text-sm text-faint">Shape</span>
+            {spec.ratios.map((r) => (
+              <button
+                key={r.label}
+                type="button"
+                aria-pressed={r.value === aspect}
+                onClick={() => {
+                  setAspect(r.value)
+                  // Start the new shape centred rather than wherever the old one sat.
+                  setCrop({ x: 0, y: 0 })
+                  setZoom(1)
+                }}
+                className={cx(
+                  'h-9 rounded-full px-4 text-sm transition-colors',
+                  r.value === aspect ? 'bg-ink text-page' : 'border border-line text-muted hover:border-ink hover:text-ink',
+                )}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="relative mt-5 h-[300px] overflow-hidden rounded-xl bg-night md:mt-6 md:h-[360px]">
           {src && <Cropper
             image={src}
             crop={crop}
             zoom={zoom}
-            aspect={spec.aspect}
+            aspect={aspect}
             cropShape={spec.round ? 'round' : 'rect'}
             showGrid={!spec.round}
             minZoom={1}

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { CROPS, CropDialog, type CropSpec } from '../../components/CropDialog'
+import { CROPS, CropDialog, coverShapeOf, type CoverShape, type CropSpec } from '../../components/CropDialog'
 import { NO_FILTER, RunnerFilterBar, firstRunLabel, matches, type FirstRun, type RunnerFilter } from '../../components/RunnerFilters'
 import { genderLabel } from '../../lib/profile'
 import { AdminNav, Footer } from '../../components/SiteChrome'
@@ -8,6 +8,7 @@ import { FormBanner, TextField } from '../../components/forms'
 import { Button, PageHeaderBand, cx } from '../../components/ui'
 import { formatDateTime, formatLongDate, formatPhone, payment, type Status } from '../../data/site'
 import { publicMediaUrl } from '../../lib/events'
+import { loadImageRatio, useImageRatio } from '../../lib/hooks'
 import {
   createInvite,
   deleteEvent,
@@ -76,19 +77,24 @@ function ImagePicker({
   onError,
   crop,
   square,
+  mustCrop,
 }: {
   label: string
   value: string | null
-  onChange: (url: string, file: File) => void
+  /** `ratio` is the shape it was cropped to; left out when it went up uncropped. */
+  onChange: (url: string, file: File, ratio?: number) => void
   onError: (message: string) => void
   crop: CropSpec
   square?: boolean
+  /** Refuse an image the browser can't crop (HEIC outside Safari) instead of using it as it is. */
+  mustCrop?: boolean
 }) {
   // Picked and checked, waiting in the crop dialog.
   const [pending, setPending] = useState<File | null>(null)
-  const accept = (f: File) => {
+  const ratio = useImageRatio(value)
+  const accept = (f: File, aspect?: number) => {
     setPending(null)
-    onChange(URL.createObjectURL(f), f)
+    onChange(URL.createObjectURL(f), f, aspect)
   }
   return (
     <>
@@ -97,17 +103,22 @@ function ImagePicker({
         file={pending}
         spec={crop}
         title={label}
-        onDone={(cropped) => (cropped ? accept(cropped) : setPending(null))}
-        // e.g. HEIC outside Safari: the bucket takes it, so upload it uncropped.
-        onUnreadable={() => accept(pending)}
+        onDone={(cropped, aspect) => (cropped ? accept(cropped, aspect) : setPending(null))}
+        onUnreadable={() => {
+          if (!mustCrop) return accept(pending) // e.g. a HEIC QR code: the bucket takes it, so upload it uncropped
+          setPending(null)
+          onError(`Couldn't open that image to crop it for the ${label.toLowerCase()}. Save it as JPG or PNG and try again.`)
+        }}
       />
     )}
     <label className="block cursor-pointer">
       <span className="mb-2 block text-sm font-normal">{label}</span>
+      {/* The preview takes the shape chosen in the crop dialog, as the site will show it. */}
       <span
+        style={{ '--cover-ratio': ratio } as CSSProperties}
         className={cx(
           'flex items-center justify-center overflow-hidden rounded-lg border border-dashed border-faint bg-band text-sm text-faint transition-colors hover:border-ink',
-          square ? 'h-40 w-40' : 'aspect-[4/3] w-full',
+          square ? 'h-40 w-40' : 'aspect-[var(--cover-ratio)] w-full',
         )}
       >
         {value ? <img src={value} alt="" className="h-full w-full object-cover" /> : '↑ Upload image'}
@@ -139,47 +150,38 @@ function ImagePicker({
 const GALLERY_MAX = 10 // matches the check in migration 20261209000000
 
 /**
- * Scales a carousel image down to 2000px on its longest side as a JPEG, so a phone photo or a
- * 2x poster export doesn't weigh down Home. Never cropped: posters carry their own text.
- * An image the browser can't read (HEIC outside Safari) is returned as it is.
+ * A carousel image: already saved (path) or just picked (file). `ratio` is its own
+ * width/height: the crop shape for a new one, measured once loaded for a saved one.
  */
-async function shrinkImage(file: File): Promise<File> {
-  const url = URL.createObjectURL(file)
-  try {
-    const img = new Image()
-    img.src = url
-    await img.decode()
-    const scale = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight))
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.round(img.naturalWidth * scale)
-    canvas.height = Math.round(img.naturalHeight * scale)
-    const ctx = canvas.getContext('2d')!
-    ctx.fillStyle = '#ffffff' // transparent PNGs get a solid background
-    ctx.fillRect(0, 0, canvas.width, canvas.height)
-    ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.88))
-    return blob ? new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }) : file
-  } catch {
-    return file
-  } finally {
-    URL.revokeObjectURL(url)
-  }
-}
+type GalleryItem = { url: string; path?: string; file?: File; ratio?: number }
 
-/** A carousel image: already saved (path) or just picked (file). */
-type GalleryItem = { url: string; path?: string; file?: File }
+/** True when a carousel image is not the cover's shape (so the card would change size mid-swipe). */
+const offShape = (it: GalleryItem, shape: CoverShape) => it.ratio !== undefined && Math.abs(it.ratio - shape.value) >= 0.02
 
-/** More images after the cover, shown as a carousel on Home and Registration. Order is the carousel order. */
+/**
+ * More images after the cover, shown as a carousel on Home and Registration. Order is the
+ * carousel order. Each is cropped to the cover's shape, one at a time, so every slide of the
+ * carousel is the same size as the cover. `shape` is the cover's: null until there is a cover
+ * of an allowed shape, and then images can't be added yet.
+ */
 function GalleryPicker({
   items,
+  shape,
+  cover,
   onChange,
   onError,
 }: {
   items: GalleryItem[]
+  shape: CoverShape | null
+  /** Why there's no shape yet: no cover, its shape still being read, or not 9:16 / 3:4. */
+  cover: 'none' | 'loading' | 'other'
   onChange: (items: GalleryItem[]) => void
   onError: (message: string) => void
 }) {
+  // Picked and checked, cropped in turn; the head of the queue is in the crop dialog.
+  const [queue, setQueue] = useState<File[]>([])
+  const [total, setTotal] = useState(0)
+  const next = () => setQueue((q) => q.slice(1))
   const move = (i: number, d: number) => {
     const next = [...items]
     ;[next[i], next[i + d]] = [next[i + d], next[i]]
@@ -187,16 +189,46 @@ function GalleryPicker({
   }
   const btn =
     'flex h-7 w-7 items-center justify-center rounded-full bg-night/70 text-[13px] text-chalk backdrop-blur-sm transition-colors hover:bg-night disabled:opacity-30'
+  const tile = 'relative aspect-[var(--cover-ratio)] overflow-hidden rounded-lg bg-band'
   return (
-    <div>
+    <div style={{ '--cover-ratio': shape?.value ?? 3 / 4 } as CSSProperties}>
+      {shape && queue.length > 0 && (
+        <CropDialog
+          // A fresh dialog per image, so each starts centred.
+          key={`${total - queue.length}-${queue[0].name}`}
+          file={queue[0]}
+          spec={{ aspect: shape.value, maxSize: 2000, type: 'image/jpeg' }}
+          title={total > 1 ? `Carousel image ${total - queue.length + 1} of ${total}` : 'Carousel image'}
+          onDone={(cropped) => {
+            if (cropped) onChange([...items, { url: URL.createObjectURL(cropped), file: cropped, ratio: shape.value }])
+            next() // Cancel skips just this one
+          }}
+          onUnreadable={() => {
+            onError(`Couldn't open ${queue[0].name} to crop it. Save it as JPG or PNG and add it again.`)
+            next()
+          }}
+        />
+      )}
       <span className="mb-1 block text-sm font-normal">More images (optional)</span>
       <p className="mb-3 text-[13px] text-faint">
-        Shown after the cover as a carousel on Home and Registration, in this order. Up to {GALLERY_MAX}. Not cropped.
+        Shown after the cover as a carousel on Home and Registration, in this order. Up to {GALLERY_MAX}.{' '}
+        {shape
+          ? `Each is cropped to ${shape.label}, the same shape as the cover.`
+          : cover === 'loading'
+            ? 'Checking the cover’s shape…'
+            : cover === 'other'
+              ? 'Upload the cover again as 9:16 or 3:4 to add images; they take its shape.'
+              : 'Add the cover first: these images are cropped to its shape.'}
       </p>
       <div className="grid grid-cols-3 gap-3">
         {items.map((it, i) => (
-          <div key={it.url} className="relative aspect-[4/5] overflow-hidden rounded-lg bg-band">
+          <div key={it.url} className={cx(tile, shape && offShape(it, shape) && 'ring-2 ring-[#dc2626]')}>
             <img src={it.url} alt={`Carousel image ${i + 2}`} className="h-full w-full object-cover" />
+            {shape && offShape(it, shape) && (
+              <span className="absolute inset-x-1.5 top-10 rounded bg-[#dc2626] px-1.5 py-0.5 text-center text-[11px] font-medium text-white">
+                Not {shape.label}: remove it
+              </span>
+            )}
             <span className="absolute left-1.5 top-1.5 rounded-full bg-night/70 px-2 py-0.5 text-[11px] font-medium text-chalk">{i + 2}</span>
             <button type="button" aria-label={`Remove image ${i + 2}`} onClick={() => onChange(items.filter((_, j) => j !== i))} className={cx(btn, 'absolute right-1.5 top-1.5')}>
               ✕
@@ -212,14 +244,21 @@ function GalleryPicker({
           </div>
         ))}
         {items.length < GALLERY_MAX && (
-          <label className="flex aspect-[4/5] cursor-pointer items-center justify-center rounded-lg border border-dashed border-faint bg-band text-center text-sm text-faint transition-colors hover:border-ink">
+          <label
+            className={cx(
+              tile,
+              'flex items-center justify-center border border-dashed border-faint p-2 text-center text-sm text-faint transition-colors',
+              shape ? 'cursor-pointer hover:border-ink' : 'cursor-not-allowed opacity-50',
+            )}
+          >
             ↑ Add images
             <input
               type="file"
               multiple
+              disabled={!shape || queue.length > 0}
               accept={EVENT_IMAGE_TYPES.join(',')}
               className="sr-only"
-              onChange={async (e) => {
+              onChange={(e) => {
                 const picked = [...(e.target.files ?? [])]
                 e.target.value = '' // so picking the same files again still fires
                 if (!picked.length) return
@@ -228,9 +267,10 @@ function GalleryPicker({
                 const big = picked.find((f) => f.size > EVENT_IMAGE_MAX_BYTES)
                 if (big) return onError(`${big.name} is over 15 MB. Choose a smaller image.`)
                 const room = GALLERY_MAX - items.length
-                onError(picked.length > room ? `Only ${GALLERY_MAX} images fit in the carousel; added the first ${room}.` : '')
-                const files = await Promise.all(picked.slice(0, room).map(shrinkImage))
-                onChange([...items, ...files.map((file) => ({ url: URL.createObjectURL(file), file }))])
+                onError(picked.length > room ? `Only ${GALLERY_MAX} images fit in the carousel; cropping the first ${room}.` : '')
+                const take = picked.slice(0, room)
+                setTotal(take.length)
+                setQueue(take)
               }}
             />
           </label>
@@ -405,7 +445,8 @@ const blankHighlights = () => [0, 1, 2].map(() => ({ title: '', detail: '' }))
 function EventTab() {
   // Opens the next upcoming run for editing (or a blank form when there is none).
   const [f, setF] = useState(blankEvent)
-  const [cover, setCover] = useState<{ url: string; file?: File } | null>(null)
+  // `ratio`: the crop shape for a new cover, measured once loaded for a saved one.
+  const [cover, setCover] = useState<{ url: string; file?: File; ratio?: number } | null>(null)
   const [gallery, setGallery] = useState<GalleryItem[]>([])
   // Up to three highlights for the Home card; rows left blank are not shown.
   const [highlights, setHighlights] = useState(blankHighlights)
@@ -438,6 +479,9 @@ function EventTab() {
   // The limit can go up any time, but not below the runners already in.
   const maxBelowRegistered = !!f.max && maxFormatOk && Number(f.max) < registered
   const maxOk = maxFormatOk && !maxBelowRegistered
+  // The cover's shape (9:16 or 3:4) sets the carousel's; images of another shape block a save.
+  const coverShape = cover?.ratio !== undefined ? coverShapeOf(cover.ratio) : null
+  const wrongShape = coverShape ? gallery.flatMap((it, i) => (offShape(it, coverShape) ? [i + 2] : [])) : []
   // A draft still needs what the database requires; publishing also needs a distance and a cover.
   // Listed by name so the message says exactly what's left, and each field can light up red.
   const REQUIRED = {
@@ -493,8 +537,17 @@ function EventTab() {
       open: ev.registrationOpen,
     })
     setHighlights([0, 1, 2].map((i) => ev.highlights[i] ?? { title: '', detail: '' }))
-    setCover(ev.coverPath ? { url: publicMediaUrl(ev.coverPath) } : null)
-    setGallery(ev.galleryPaths.map((path) => ({ url: publicMediaUrl(path), path })))
+    const coverUrl = ev.coverPath ? publicMediaUrl(ev.coverPath) : null
+    const saved = ev.galleryPaths.map((path) => ({ url: publicMediaUrl(path), path }))
+    setCover(coverUrl ? { url: coverUrl } : null)
+    setGallery(saved)
+    // Their shapes, for locking the carousel to the cover's; only applied if still showing.
+    if (coverUrl) {
+      loadImageRatio(coverUrl).then((r) => r !== null && setCover((c) => (c?.url === coverUrl ? { ...c, ratio: r } : c)))
+    }
+    saved.forEach((it) =>
+      loadImageRatio(it.url).then((r) => r !== null && setGallery((g) => g.map((x) => (x.url === it.url ? { ...x, ratio: r } : x)))),
+    )
     setQr(ev.qrPath ? { url: publicMediaUrl(ev.qrPath) } : null)
     setPaths({ cover: ev.coverPath ?? undefined, qr: ev.qrPath ?? undefined })
     setEventId(duplicate ? null : ev.id)
@@ -520,6 +573,13 @@ function EventTab() {
           : !maxFormatOk
             ? 'Max runners must be a whole number, or left empty for no limit.'
             : `Still needed: ${(mode === 'publish' ? publishMissing : draftMissing).join(', ')}.`,
+      )
+    }
+    if (wrongShape.length && coverShape) {
+      const one = wrongShape.length === 1
+      return setError(
+        `Carousel image${one ? '' : 's'} ${wrongShape.slice(0, -1).join(', ')}${one ? '' : ' and '}${wrongShape.at(-1)} ${one ? "isn't" : "aren't"} ${coverShape.label} like the cover. ` +
+          `Remove ${one ? 'it' : 'them'}, then add ${one ? 'it' : 'them'} again to crop to ${coverShape.label}.`,
       )
     }
     setError('')
@@ -719,16 +779,17 @@ function EventTab() {
               <ImagePicker
                 label="Cover image"
                 value={cover?.url ?? null}
-                onChange={(url, file) => {
-                  setCover({ url, file })
+                onChange={(url, file, ratio) => {
+                  setCover({ url, file, ratio })
                   setPaths((p) => ({ ...p, cover: undefined }))
                 }}
                 onError={setError}
                 crop={CROPS.cover}
+                mustCrop
               />
               <Hint k="cover" />
             </div>
-            <GalleryPicker items={gallery} onChange={setGallery} onError={setError} />
+            <GalleryPicker items={gallery} shape={coverShape} cover={!cover ? 'none' : cover.ratio === undefined ? 'loading' : 'other'} onChange={setGallery} onError={setError} />
             <div className="flex gap-5">
               <ImagePicker
                 label="Payment QR code"

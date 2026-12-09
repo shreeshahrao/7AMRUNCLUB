@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { InviteBanner } from '../components/InviteBanner'
-import { EventCarousel, RacePass, RegisteredCover, useMyEntry } from '../components/RacePass'
+import { EventCarousel, RacePass, RegisteredCover, WholeCover, useMyEntry } from '../components/RacePass'
 import { SketchXFlowBand } from '../components/SketchXFlowCredit'
 import { Footer, Nav } from '../components/SiteChrome'
 import { ButtonLink, Chip, PhotoVeil, Reveal, SectionHeader, cx } from '../components/ui'
@@ -251,11 +251,14 @@ function PreviousEventCard({ event, index }: { event: EventSummary; index: numbe
   return (
     <Reveal as="article" delay={index * 80} className="group">
       <div ref={ref} className="relative">
+        {/* A landscape 4:3 tile whatever shape the cover is, so the row of past runs stays even;
+            a portrait poster sits whole inside it rather than being cropped to a sliver. */}
         <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-band">
-          <img
+          <WholeCover
             src={event.cover}
             alt={event.title}
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+            className="absolute inset-0 h-full w-full"
+            imgClassName="transition-transform duration-500 group-hover:scale-105"
           />
           <PhotoVeil />
         </div>
@@ -496,7 +499,7 @@ function NextRunCard({ e }: { e: EventSummary }) {
     <Reveal className="grid grid-cols-12 overflow-hidden rounded-2xl bg-night text-chalk shadow-[0_12px_40px_rgba(0,0,0,0.18)]">
       {/* The whole cover poster (never cropped), with the run and its date under it. */}
       <div className="relative col-span-12 flex flex-col md:col-span-5 md:min-h-[560px]">
-        <EventCarousel event={e} className="aspect-[4/3] md:aspect-auto md:min-h-[260px] md:flex-1" />
+        <EventCarousel event={e} className="aspect-[var(--cover-ratio)] w-full" />
         <div className="relative flex flex-col p-6 md:p-8">
           <p className="eyebrow text-chalk/60">Next run</p>
           <p className="mt-3 text-[34px] font-light leading-[1.05] md:text-[40px]">{e.title}</p>

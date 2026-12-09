@@ -13,6 +13,43 @@ export function useMediaQuery(query: string) {
   return matches
 }
 
+/** The shapes an event image may be shown at: a 9:16 story poster through to a 4:3 photo. */
+export const RATIO_MIN = 9 / 16
+export const RATIO_MAX = 4 / 3
+
+/**
+ * An image's own width/height once it has loaded, so a frame can take the shape of the poster
+ * inside it instead of boxing a 9:16 or 3:4 image into a landscape one. Clamped to the shapes
+ * above: anything wider than 4:3 still sits in a 4:3 frame. RATIO_MAX until it loads.
+ */
+export function useImageRatio(src: string | null | undefined) {
+  const [ratio, setRatio] = useState(RATIO_MAX)
+  useEffect(() => {
+    if (!src) {
+      setRatio(RATIO_MAX)
+      return
+    }
+    let live = true
+    loadImageRatio(src).then((r) => {
+      if (live && r !== null) setRatio(Math.min(RATIO_MAX, Math.max(RATIO_MIN, r)))
+    })
+    return () => {
+      live = false
+    }
+  }, [src])
+  return ratio
+}
+
+/** An image's own width/height, unclamped; null if it can't be loaded. */
+export function loadImageRatio(src: string): Promise<number | null> {
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.onload = () => resolve(img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : null)
+    img.onerror = () => resolve(null)
+    img.src = src
+  })
+}
+
 /** Ticks every second until `target`; returns the remaining time split into parts. */
 export function useCountdown(target: Date) {
   const [now, setNow] = useState(() => Date.now())

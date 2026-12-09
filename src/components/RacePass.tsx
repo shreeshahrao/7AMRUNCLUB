@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { formatDay, mapLink, type Distance, type EventSummary, type Status } from '../data/site'
+import { useImageRatio } from '../lib/hooks'
 import { fetchMyEntry, watchMyEntry, type MyEntry } from '../lib/registrations'
 import { cx } from './ui'
 
@@ -36,11 +37,22 @@ export function useMyEntry(uid: string | undefined, eventId: string | undefined)
  * The whole cover poster, never cropped: shown at its own shape, with a blurred copy filling any
  * space around it. Posters carry their own text, so nothing is laid over them.
  */
-export function WholeCover({ src, alt, className }: { src: string; alt: string; className?: string }) {
+export function WholeCover({
+  src,
+  alt,
+  className,
+  imgClassName,
+}: {
+  src: string
+  alt: string
+  className?: string
+  /** Extra classes for the poster itself, e.g. a hover zoom on the Previous runs tiles. */
+  imgClassName?: string
+}) {
   return (
-    <div className={cx('relative overflow-hidden bg-night', className)}>
+    <div style={{ '--cover-ratio': useImageRatio(src) } as CSSProperties} className={cx('relative overflow-hidden bg-night', className)}>
       <img src={src} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-2xl" />
-      <img src={src} alt={alt} className="absolute inset-0 h-full w-full object-contain" />
+      <img src={src} alt={alt} className={cx('absolute inset-0 h-full w-full object-contain', imgClassName)} />
     </div>
   )
 }
@@ -58,6 +70,8 @@ export function EventCarousel({ event, className }: { event: EventSummary; class
   const [touchX, setTouchX] = useState<number | null>(null)
   const n = images.length
   const i = Math.min(at, n - 1) // the admin may have removed images since
+  // The frame follows the image on show, so a 9:16 or 3:4 poster isn't boxed into a landscape one.
+  const ratio = useImageRatio(images[i])
   if (n === 1) return <WholeCover src={event.cover} alt={`Cover for ${event.title}`} className={className} />
   const go = (d: number) => setAt((i + d + n) % n)
   return (
@@ -77,6 +91,7 @@ export function EventCarousel({ event, className }: { event: EventSummary; class
         if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1)
         setTouchX(null)
       }}
+      style={{ '--cover-ratio': ratio } as CSSProperties}
       className={cx('relative overflow-hidden bg-night outline-none', className)}
     >
       {images.map((src, k) => (
@@ -118,8 +133,8 @@ export function EventCarousel({ event, className }: { event: EventSummary; class
 export function RegisteredCover({ event }: { event: EventSummary }) {
   return (
     <div className="relative flex h-full min-h-[340px] flex-col overflow-hidden rounded-2xl bg-night text-chalk">
-      {/* Poster shape on phones; on wider screens it fills the card's height beside the race pass. */}
-      <EventCarousel event={event} className="aspect-[4/3] md:aspect-auto md:min-h-[260px] md:flex-1" />
+      {/* The poster's own shape on every screen, so a 9:16 or 3:4 cover is never letterboxed. */}
+      <EventCarousel event={event} className="aspect-[var(--cover-ratio)] w-full" />
       <div className="relative flex flex-col p-6 md:p-8">
         <p className="eyebrow text-chalk/60">You're registered for</p>
         <h2 className="mt-3 text-[36px] font-light leading-[1.05] md:text-[44px]">{event.title}</h2>
