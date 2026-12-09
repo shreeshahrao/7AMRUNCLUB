@@ -6,6 +6,7 @@ import { SketchXFlowBand } from '../components/SketchXFlowCredit'
 import { Footer, Nav } from '../components/SiteChrome'
 import { ButtonLink, Chip, PhotoVeil, Reveal, SectionHeader, cx } from '../components/ui'
 import {
+  distancesLabel,
   formatDay,
   mapLink,
   formatLongDate,
@@ -465,6 +466,7 @@ function RegisteredRunCard({ e, entry, firstName }: { e: EventSummary; entry: My
         <RacePass
           event={e}
           km={entry.km}
+          warmup={entry.warmup}
           status={entry.status}
           free={e.feeInr === 0}
           already={false}
@@ -491,7 +493,7 @@ function NextRunCard({ e }: { e: EventSummary }) {
     : { text: full ? 'Sold out' : 'Registrations closed', cls: 'border border-chalk/30 text-chalk', dot: 'bg-chalk/60' }
   const details = [
     { label: 'Start', value: formatTime(e.startTime) },
-    { label: 'Distance', value: e.distances.map((d) => `${d} KM`).join(' · ') },
+    { label: 'Distance', value: distancesLabel(e) }, // "5 KM · 3 KM · 2 KM Warm-up"
     { label: 'Registration amount', value: e.feeInr === 0 ? 'Free' : `₹${e.feeInr}` },
   ]
 

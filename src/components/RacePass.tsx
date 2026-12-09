@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
-import { formatDay, mapLink, type Distance, type EventSummary, type Status } from '../data/site'
+import { formatDay, kmLabel, mapLink, type EventSummary, type Status } from '../data/site'
 import { useImageRatio } from '../lib/hooks'
 import { fetchMyEntry, watchMyEntry, type MyEntry } from '../lib/registrations'
 import { cx } from './ui'
@@ -158,6 +158,7 @@ export function RegisteredCover({ event }: { event: EventSummary }) {
 export function RacePass({
   event,
   km,
+  warmup = false,
   status,
   free,
   already,
@@ -167,7 +168,9 @@ export function RacePass({
   showHome = true,
 }: {
   event: EventSummary
-  km: Distance | null
+  km: number | null
+  /** They chose the run's warm-up (km is then the warm-up's length). */
+  warmup?: boolean
   status: Status
   free: boolean
   already: boolean
@@ -207,7 +210,7 @@ export function RacePass({
         : "We've received your registration for"
   const leadEnd = status === 'rejected' && !confirmed ? " isn't confirmed yet." : '.'
   const details = [
-    { label: 'Distance', value: km ? `${km} KM` : '—' },
+    { label: 'Distance', value: km ? kmLabel(km, warmup) : '—' },
     { label: 'Date', value: formatDay(event.date) },
     { label: 'Start', value: formatTime(event.startTime) },
     { label: 'Meeting point', value: event.meetingPoint },

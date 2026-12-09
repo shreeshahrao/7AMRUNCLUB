@@ -41,6 +41,7 @@ export async function fetchUpcomingEvent(): Promise<EventSummary | null> {
     meetingPoint: e.meeting_point,
     mapUrl: e.map_url ?? null,
     distances: e.distances as Distance[],
+    warmupKm: (e.warmup_km as number | null | undefined) ?? null,
     feeInr: e.fee_inr,
     cover: e.cover_path ? publicMediaUrl(e.cover_path) : stayTunedCover,
     gallery: ((e.gallery_paths ?? []) as string[]).map(publicMediaUrl),
@@ -70,7 +71,9 @@ export interface MyRegistration {
   event: string
   batch: number
   date: string // ISO date of the run
-  km: Distance
+  km: number
+  /** Signed up for the run's warm-up rather than 5 KM / 3 KM. */
+  warmup: boolean
   status: Status
   emergencyContact: string
 }
@@ -79,7 +82,8 @@ export interface MyRegistration {
 export async function fetchMyRegistrations(uid: string): Promise<MyRegistration[]> {
   const { data, error } = await supabase
     .from('registrations')
-    .select('id, distance_km, status, emergency_contact, created_at, events(title, batch_no, event_date)')
+    // '*' so this keeps working before the warm-up migration (registrations.warmup) has run.
+    .select('*, events(title, batch_no, event_date)')
     .eq('user_id', uid)
     .order('created_at', { ascending: false })
   if (error || !data) return []
@@ -91,7 +95,8 @@ export async function fetchMyRegistrations(uid: string): Promise<MyRegistration[
         event: e?.title ?? 'Run',
         batch: e?.batch_no ?? 0,
         date: e?.event_date ?? '',
-        km: r.distance_km as Distance,
+        km: r.distance_km as number,
+        warmup: r.warmup === true,
         status: r.status as Status,
         emergencyContact: r.emergency_contact as string,
       }

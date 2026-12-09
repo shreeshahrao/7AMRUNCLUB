@@ -5,6 +5,19 @@ const img = (file: string) => `/images/${file}`
 
 export type Distance = 3 | 5
 
+/** What a runner signs up for: 5 KM, 3 KM, or the run's warm-up (its km set by the admin). */
+export type Choice = Distance | 'warmup'
+
+export const WARMUP_MIN_KM = 1
+export const WARMUP_MAX_KM = 10 // matches the check in migration 20261209120000
+
+/** "5 KM", or "2 KM Warm-up" for a warm-up registration. */
+export const kmLabel = (km: number, warmup = false) => `${km} KM${warmup ? ' Warm-up' : ''}`
+
+/** Everything a run offers, in order: "5 KM · 3 KM · 2 KM Warm-up". */
+export const distancesLabel = (e: Pick<EventSummary, 'distances' | 'warmupKm'>) =>
+  [...e.distances.map((d) => kmLabel(d)), ...(e.warmupKm ? [kmLabel(e.warmupKm, true)] : [])].join(' · ')
+
 export interface EventSummary {
   /** Database id; only on runs loaded from Supabase (the sample runs below have none). */
   id?: string
@@ -16,6 +29,8 @@ export interface EventSummary {
   /** The admin's "Map link" for the meeting point (any Google Maps / share link). */
   mapUrl?: string | null
   distances: Distance[]
+  /** The warm-up run's km, when the admin added one (a third choice next to 5 KM / 3 KM). */
+  warmupKm?: number | null
   feeInr: number
   cover: string
   /** More images the admin added after the cover; Home and Registration show them as a carousel. */

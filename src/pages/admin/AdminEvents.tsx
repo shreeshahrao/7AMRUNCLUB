@@ -6,7 +6,17 @@ import { genderLabel } from '../../lib/profile'
 import { AdminNav, Footer } from '../../components/SiteChrome'
 import { FormBanner, TextField } from '../../components/forms'
 import { Button, PageHeaderBand, cx } from '../../components/ui'
-import { formatDateTime, formatLongDate, formatPhone, payment, type Status } from '../../data/site'
+import {
+  WARMUP_MAX_KM,
+  WARMUP_MIN_KM,
+  distancesLabel,
+  formatDateTime,
+  formatLongDate,
+  formatPhone,
+  kmLabel,
+  payment,
+  type Status,
+} from '../../data/site'
 import { publicMediaUrl } from '../../lib/events'
 import { loadImageRatio, useImageRatio } from '../../lib/hooks'
 import {
@@ -434,6 +444,8 @@ const blankEvent = () => ({
   map: '',
   five: true,
   three: true,
+  warmup: false,
+  warmupKm: '2', // the box's starting value once Warm-up run is ticked
   fee: '',
   details: '',
   upi: payment.upiId,
@@ -489,11 +501,17 @@ function EventTab() {
     date: { missing: !f.date, name: 'date', hint: 'Choose the date' },
     place: { missing: !f.place.trim(), name: 'meeting point', hint: 'Enter where runners meet' },
     fee: { missing: !feeOk, name: 'fee', hint: 'Enter the fee (0 for a free run)' },
-    distance: { missing: !f.five && !f.three, name: 'a distance (5 KM or 3 KM)', hint: 'Pick at least one distance' },
+    distance: { missing: !f.five && !f.three && !f.warmup, name: 'a distance (5 KM, 3 KM or a warm-up run)', hint: 'Pick at least one distance' },
+    // A whole number of km within the database's check (migration 20261209120000).
+    warmup: {
+      missing: f.warmup && !(/^\d{1,2}$/.test(f.warmupKm) && +f.warmupKm >= WARMUP_MIN_KM && +f.warmupKm <= WARMUP_MAX_KM),
+      name: `the warm-up distance (${WARMUP_MIN_KM}–${WARMUP_MAX_KM} km)`,
+      hint: `Enter the warm-up km, a whole number from ${WARMUP_MIN_KM} to ${WARMUP_MAX_KM}`,
+    },
     cover: { missing: !cover, name: 'cover image', hint: 'Choose a cover image' },
   }
   type Req = keyof typeof REQUIRED
-  const DRAFT_FIELDS: Req[] = ['title', 'date', 'place', 'fee']
+  const DRAFT_FIELDS: Req[] = ['title', 'date', 'place', 'fee', 'warmup']
   const PUBLISH_FIELDS: Req[] = [...DRAFT_FIELDS, 'distance', 'cover']
   const missingFor = (fields: Req[]) => fields.filter((k) => REQUIRED[k].missing)
   const draftMissing = missingFor(DRAFT_FIELDS).map((k) => REQUIRED[k].name)
@@ -530,6 +548,8 @@ function EventTab() {
       map: ev.mapUrl ?? '',
       five: ev.distances.includes(5),
       three: ev.distances.includes(3),
+      warmup: ev.warmupKm !== null,
+      warmupKm: String(ev.warmupKm ?? 2),
       fee: String(ev.feeInr),
       details: ev.details,
       upi: ev.upiId ?? '',
@@ -601,6 +621,11 @@ function EventTab() {
         meeting_point: f.place.trim(),
         map_url: f.map.trim() || null,
         distances: [...(f.five ? [5] : []), ...(f.three ? [3] : [])],
+        // Only sent when there's a warm-up to save or remove, so runs without one still save on a
+        // database that hasn't had the warm-up migration yet.
+        ...(f.warmup || events?.find((ev) => ev.id === eventId)?.warmupKm
+          ? { warmup_km: f.warmup ? Number(f.warmupKm) : null }
+          : {}),
         fee_inr: Number(f.fee),
         upi_id: f.upi.trim() || null,
         cover_path: coverPath ?? null,
@@ -723,7 +748,31 @@ function EventTab() {
                   className={cx('[&>label]:hidden', bad('fee') && redRing)}
                 />
               </div>
+              {/* Warm-up run: a third choice for runners (next to 5 KM / 3 KM), its km set here. */}
+              <div className="mt-4 grid grid-cols-3 gap-4">
+                <label
+                  className={cx(
+                    'col-span-2 flex h-14 cursor-pointer items-center gap-3 rounded-lg bg-band px-5 text-[15px]',
+                    bad('distance') && 'ring-2 ring-[#dc2626]',
+                  )}
+                >
+                  <input type="checkbox" checked={f.warmup} onChange={(e) => setF({ ...f, warmup: e.target.checked })} className="h-4 w-4 accent-ink" />
+                  Warm-up run (km)
+                </label>
+                <TextField
+                  label=""
+                  aria-label="Warm-up run distance in km"
+                  inputMode="numeric"
+                  placeholder="km"
+                  disabled={!f.warmup}
+                  value={f.warmup ? f.warmupKm : ''}
+                  // Whole km only: "2 km" or "2.5" become 2.
+                  onChange={(e) => setF({ ...f, warmupKm: e.target.value.replace(/\.\d*/, '').replace(/\D/g, '').slice(0, 2) })}
+                  className={cx('[&>label]:hidden', f.warmup ? '' : 'opacity-50', bad('warmup') && redRing)}
+                />
+              </div>
               <Hint k="distance" />
+              <Hint k="warmup" />
               <Hint k="fee" />
               {!bad('fee') && (
                 <p className="mt-2 text-xs text-faint">
@@ -865,7 +914,7 @@ function EventTab() {
                   <td className="w-24 whitespace-nowrap py-4 pl-2 font-display text-lg font-semibold text-numeral">Run {e.batch}</td>
                   <td className="py-4">{e.title}</td>
                   <td className="py-4 text-muted">{formatLongDate(e.date)}</td>
-                  <td className="py-4 text-muted">{e.distances.map((d) => `${d} KM`).join(' · ')}</td>
+                  <td className="py-4 text-muted">{distancesLabel(e)}</td>
                   <td className="py-4 text-muted">
                     {e.registered}
                     {e.maxRunners ? ` / ${e.maxRunners}` : ''} registered
@@ -1002,7 +1051,7 @@ function ProofViewer({
             <h3 className="text-[30px] font-light">{reg.name}</h3>
           </div>
           <p className="mt-2 text-sm text-muted">
-            {reg.km} KM · fee due <span className="font-display font-semibold text-ink">₹{feeInr}</span>
+            {kmLabel(reg.km, reg.warmup)} · fee due <span className="font-display font-semibold text-ink">₹{feeInr}</span>
           </p>
           <div className="mt-4">
             <StatusChip status={reg.status} />
@@ -1071,13 +1120,15 @@ function RegistrationsTab() {
   const [eventId, setEventId] = useState<string>('')
   const [rows, setRows] = useState<AdminRegistrant[] | undefined>(undefined)
   const [loadError, setLoadError] = useState('')
-  const [filter, setFilter] = useState<'all' | 5 | 3 | Status>('all')
+  const [filter, setFilter] = useState<'all' | 5 | 3 | 'warmup' | Status>('all')
   const [rf, setRf] = useState<RunnerFilter>(NO_FILTER)
   const [q, setQ] = useState('')
   const [viewing, setViewing] = useState<AdminRegistrant | null>(null)
   // True when the popup was opened from a row's Delete button (asks to reset straight away).
   const [askReset, setAskReset] = useState(false)
   const event = events?.find((e) => e.id === eventId)
+  // The warm-up filter and count show for a run that offers one (or still has warm-up sign-ups).
+  const hasWarmup = !!event?.warmupKm || (rows ?? []).some((r) => r.warmup)
 
   useEffect(() => {
     fetchAdminEvents().then((es) => {
@@ -1121,7 +1172,8 @@ function RegistrationsTab() {
     () =>
       all.filter(
         (r) =>
-          (filter === 'all' || r.km === filter || r.status === filter) &&
+          (filter === 'all' ||
+            (filter === 'warmup' ? r.warmup : typeof filter === 'number' ? !r.warmup && r.km === filter : r.status === filter)) &&
           matches(rf, { age: r.age, gender: r.gender, firstRun: firstRunOf(r) }) &&
           (!q || r.name.toLowerCase().includes(q.toLowerCase()) || (/\d/.test(q) && r.phone.includes(q.replace(/\D/g, '')))),
       ),
@@ -1129,8 +1181,10 @@ function RegistrationsTab() {
   )
   const counts = {
     registered: all.filter((r) => r.status !== 'rejected').length,
-    five: all.filter((r) => r.km === 5 && r.status !== 'rejected').length,
-    three: all.filter((r) => r.km === 3 && r.status !== 'rejected').length,
+    // A warm-up counts only as a warm-up, even when its km is 3 or 5.
+    five: all.filter((r) => !r.warmup && r.km === 5 && r.status !== 'rejected').length,
+    three: all.filter((r) => !r.warmup && r.km === 3 && r.status !== 'rejected').length,
+    warmup: all.filter((r) => r.warmup && r.status !== 'rejected').length,
     pending: all.filter((r) => r.status === 'pending').length,
   }
 
@@ -1140,7 +1194,7 @@ function RegistrationsTab() {
 
   function exportCsv() {
     // Screenshot links are signed and stop working after an hour.
-    const head = ['Name', 'Age', 'Gender', 'First run with 7AM', 'Phone', 'Emergency', 'Distance (km)', 'Amount (₹)', 'Registered', 'Status', 'Payment screenshot (1-hour link)']
+    const head = ['Name', 'Age', 'Gender', 'First run with 7AM', 'Phone', 'Emergency', 'Distance', 'Amount (₹)', 'Registered', 'Status', 'Payment screenshot (1-hour link)']
     const lines = shown.map((r) => [
       r.name,
       r.age ?? '',
@@ -1148,7 +1202,7 @@ function RegistrationsTab() {
       r.ranBefore === null ? '' : r.ranBefore ? 'No' : 'Yes',
       `+91${r.phone}`,
       `+91${r.emergency}`,
-      r.km,
+      kmLabel(r.km, r.warmup),
       amountOf(r) ?? '',
       formatDateTime(r.at),
       r.status,
@@ -1166,6 +1220,7 @@ function RegistrationsTab() {
     { key: 'all', label: 'All' },
     { key: 5, label: '5 KM' },
     { key: 3, label: '3 KM' },
+    ...(hasWarmup ? [{ key: 'warmup' as const, label: 'Warm-up' }] : []),
     { key: 'pending', label: 'Pending' },
     { key: 'verified', label: 'Verified' },
     { key: 'rejected', label: 'Rejected' },
@@ -1202,11 +1257,12 @@ function RegistrationsTab() {
         </Button>
       </div>
 
-      <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-6">
+      <div className={cx('mt-8 grid grid-cols-2 gap-3 md:gap-6', hasWarmup ? 'md:grid-cols-5' : 'md:grid-cols-4')}>
         {[
           ['Registered', counts.registered],
           ['5 KM', counts.five],
           ['3 KM', counts.three],
+          ...(hasWarmup ? [[`Warm-up${event?.warmupKm ? ` · ${event.warmupKm} KM` : ''}`, counts.warmup]] : []),
           ['Pending payment', counts.pending],
         ].map(([label, n]) => (
           <div key={label} className="rounded-xl border border-line p-5">
@@ -1269,7 +1325,10 @@ function RegistrationsTab() {
               <td className="py-3">
                 <a href={`tel:+91${r.emergency}`} className="underline-offset-4 hover:underline">{formatPhone(r.emergency)}</a>
               </td>
-              <td className="py-3 font-display font-semibold">{r.km}</td>
+              <td className="py-3 font-display font-semibold">
+                {r.km}
+                {r.warmup && <span className="ml-1.5 font-sans text-xs font-normal text-muted">warm-up</span>}
+              </td>
               <td className="whitespace-nowrap py-3 font-display font-semibold">{amountLabel(amountOf(r))}</td>
               <td className="py-3">
                 <button type="button" onClick={() => (setAskReset(false), setViewing(r))} aria-label={`View payment from ${r.name}`}>

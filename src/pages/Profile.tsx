@@ -4,7 +4,7 @@ import { ProfileDialog, initialsOf } from '../components/ProfileDialog'
 import { Footer, Nav } from '../components/SiteChrome'
 import { SketchXFlowBand } from '../components/SketchXFlowCredit'
 import { ButtonLink, Reveal, cx } from '../components/ui'
-import { formatLongDate, formatPhone, type Status } from '../data/site'
+import { formatLongDate, formatPhone, kmLabel, type Status } from '../data/site'
 import { signOut } from '../lib/auth'
 import { useMyRegistrations } from '../lib/events'
 import { useCountUp, useInView } from '../lib/hooks'
@@ -216,7 +216,7 @@ export default function Profile() {
                           {r.event}
                         </td>
                         <td className="py-4 text-muted">{formatLongDate(r.date)}</td>
-                        <td className="py-4 font-display font-semibold">{r.km} KM</td>
+                        <td className="py-4 font-display font-semibold">{kmLabel(r.km, r.warmup)}</td>
                         <td className="py-4 text-right">
                           <StatusChip status={r.status} />
                         </td>

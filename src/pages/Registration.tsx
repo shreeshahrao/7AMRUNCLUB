@@ -14,7 +14,8 @@ import {
   stravaUrl,
   whatsappCommunityUrl,
   taglineParts,
-  type Distance,
+  kmLabel,
+  type Choice,
   type EventSummary,
 } from '../data/site'
 import { useStayTunedCover } from '../lib/content'
@@ -208,7 +209,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
   // What they've typed is kept for this tab (sessionStorage), so a refresh mid-form refills it.
   // The payment screenshot can't be kept: a browser never restores a chosen file.
   const draftKey = `7am-register-draft:${event.id ?? 'run'}`
-  const [draft] = useState<Partial<{ name: string; phone: string; distance: Distance; emergency: string; agreed: boolean; ranBefore: boolean }>>(() => {
+  const [draft] = useState<Partial<{ name: string; phone: string; distance: Choice; emergency: string; agreed: boolean; ranBefore: boolean }>>(() => {
     try {
       return JSON.parse(sessionStorage.getItem(draftKey) ?? '{}')
     } catch {
@@ -217,9 +218,12 @@ function RegistrationForm({ event }: { event: EventSummary }) {
   })
   const [name, setName] = useState(draft.name ?? session?.name ?? '')
   const [phone, setPhone] = useState(draft.phone ?? session?.phone ?? '')
-  const [distance, setDistance] = useState<Distance | null>(
-    draft.distance && event.distances.includes(draft.distance) ? draft.distance : event.distances.length === 1 ? event.distances[0] : null,
+  // What this run offers: 5 KM / 3 KM, plus the warm-up when the admin added one.
+  const choices: Choice[] = [...event.distances, ...(event.warmupKm ? (['warmup'] as const) : [])]
+  const [distance, setDistance] = useState<Choice | null>(
+    draft.distance && choices.includes(draft.distance) ? draft.distance : choices.length === 1 ? choices[0] : null,
   )
+  const kmOf = (c: Choice) => (c === 'warmup' ? (event.warmupKm ?? 0) : c)
   const [emergency, setEmergency] = useState(draft.emergency ?? '')
   const [proof, setProof] = useState<File | null>(null)
   const [agreed, setAgreed] = useState(draft.agreed ?? false)
@@ -302,7 +306,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
   const errors = {
     name: name.trim().length < 2 ? 'Enter your full name' : '',
     phone: phone.length !== 10 ? 'Enter a 10-digit phone number' : '',
-    distance: !distance ? 'Choose 5 KM or 3 KM' : '',
+    distance: !distance ? `Choose ${choices.length > 1 ? 'one: ' : ''}${choices.map((c) => kmLabel(kmOf(c), c === 'warmup')).join(', ')}` : '',
     emergency:
       emergency.length !== 10 ? 'Enter a 10-digit emergency contact' : emergency === phone ? "Emergency contact can't be your own number" : '',
     proof: !free && !proof ? 'Upload your payment screenshot' : '',
@@ -339,7 +343,8 @@ function RegistrationForm({ event }: { event: EventSummary }) {
       fullName: name,
       phone,
       emergency,
-      km: distance,
+      km: kmOf(distance),
+      warmup: distance === 'warmup',
       proof: free ? null : proof,
       ranBefore,
       inviteId: invite === 'valid' && inviteId ? inviteId : undefined,
@@ -347,7 +352,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
     setBusy(false)
     if (res.ok) {
       registeredHere.current = true
-      setEntry({ km: distance, status: 'pending' })
+      setEntry({ km: kmOf(distance), warmup: distance === 'warmup', status: 'pending' })
       return setDone(true)
     }
     if (res.error === 'already') {
@@ -448,7 +453,8 @@ function RegistrationForm({ event }: { event: EventSummary }) {
               {done ? (
                 <RacePass
                   event={event}
-                  km={entry?.km ?? distance}
+                  km={entry?.km ?? (distance ? kmOf(distance) : null)}
+                  warmup={entry ? entry.warmup : distance === 'warmup'}
                   status={entry?.status ?? 'pending'}
                   free={free}
                   already={already}
@@ -492,23 +498,34 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                         role="radiogroup"
                         aria-label="Distance"
                         data-error={show('distance') ? '' : undefined}
-                        className={cx('grid grid-cols-2 gap-3 rounded-lg', show('distance') && 'ring-2 ring-[#dc2626] ring-offset-4')}
+                        className={cx(
+                          'grid gap-3 rounded-lg',
+                          choices.length === 3 ? 'grid-cols-3' : choices.length === 2 ? 'grid-cols-2' : 'grid-cols-1',
+                          show('distance') && 'ring-2 ring-[#dc2626] ring-offset-4',
+                        )}
                       >
-                        {/* Each distance its own bordered tile, so the two read as separate choices even
-                            before one is picked (like "Have you run with 7 AM RUN CLUB before?" below). */}
-                        {event.distances.map((d) => (
+                        {/* Each choice its own bordered tile, so they read as separate options even before
+                            one is picked (like "Have you run with 7 AM RUN CLUB before?" below). The warm-up
+                            reads "2 KM" with "Warm-up" under it, so three tiles fit half the form. */}
+                        {choices.map((c) => (
                           <button
-                            key={d}
+                            key={c}
                             type="button"
                             role="radio"
-                            aria-checked={distance === d}
-                            onClick={() => setDistance(d)}
+                            aria-checked={distance === c}
+                            aria-label={kmLabel(kmOf(c), c === 'warmup')}
+                            onClick={() => setDistance(c)}
                             className={cx(
-                              'h-14 rounded-lg border text-[15px] font-medium transition-colors',
-                              distance === d ? 'border-ink bg-ink text-page' : 'border-faint bg-band text-ink hover:border-ink hover:bg-pill',
+                              'flex h-14 flex-col items-center justify-center rounded-lg border text-[15px] font-medium leading-tight transition-colors',
+                              distance === c ? 'border-ink bg-ink text-page' : 'border-faint bg-band text-ink hover:border-ink hover:bg-pill',
                             )}
                           >
-                            {d} KM
+                            {kmOf(c)} KM
+                            {c === 'warmup' && (
+                              <span className={cx('mt-0.5 text-[11px] font-normal uppercase tracking-[0.12em]', distance === c ? 'text-page/70' : 'text-muted')}>
+                                Warm-up
+                              </span>
+                            )}
                           </button>
                         ))}
                       </div>

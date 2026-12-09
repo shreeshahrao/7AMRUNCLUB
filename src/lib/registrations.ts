@@ -18,7 +18,9 @@ export async function submitRegistration(input: {
   fullName: string
   phone: string
   emergency: string
-  km: Distance
+  /** The km run: 5, 3, or the warm-up's km when `warmup`. */
+  km: number
+  warmup: boolean
   /** null for a free run */
   proof: File | null
   /** "Have you run with 7 AM RUN CLUB before?" */
@@ -44,6 +46,8 @@ export async function submitRegistration(input: {
     payment_path: path,
     waiver_accepted_at: new Date().toISOString(),
     ran_before: input.ranBefore,
+    // Only sent for a warm-up, so 5 KM / 3 KM sign-ups still save before the warm-up migration has run.
+    ...(input.warmup ? { warmup: true } : {}),
     ...(input.inviteId ? { invite_id: input.inviteId } : {}),
   })
   if (!error) return { ok: true }
@@ -55,7 +59,8 @@ export async function submitRegistration(input: {
 }
 
 export interface MyEntry {
-  km: Distance
+  km: number
+  warmup: boolean
   status: Status
 }
 
@@ -67,11 +72,11 @@ export interface MyEntry {
 export async function fetchMyEntry(uid: string, eventId: string): Promise<MyEntry | null> {
   const { data } = await supabase
     .from('registrations')
-    .select('distance_km, status')
+    .select('*') // '*' so this keeps working before the warm-up migration (warmup) has run
     .eq('user_id', uid)
     .eq('event_id', eventId)
     .maybeSingle()
-  return data ? { km: data.distance_km as Distance, status: data.status as Status } : null
+  return data ? { km: data.distance_km as number, warmup: data.warmup === true, status: data.status as Status } : null
 }
 
 /**
@@ -107,6 +112,8 @@ export interface AdminEventOption {
   meetingPoint: string
   mapUrl: string | null
   distances: Distance[]
+  /** The warm-up run's km, or null for none. */
+  warmupKm: number | null
   details: string
   upiId: string | null
   coverPath: string | null
@@ -129,7 +136,8 @@ export interface AdminRegistrant {
   ranBefore: boolean | null
   phone: string
   emergency: string
-  km: Distance
+  km: number
+  warmup: boolean
   /** ₹ the run cost when they registered (migration 20261205080000); null on older rows / before it's run. */
   amount: number | null
   avatar: string | null // uploaded profile photo (signed URL), else their Google photo
@@ -168,6 +176,7 @@ export async function fetchAdminEvents(): Promise<AdminEventOption[]> {
     meetingPoint: e.meeting_point,
     mapUrl: e.map_url,
     distances: e.distances as Distance[],
+    warmupKm: (e.warmup_km as number | null | undefined) ?? null,
     details: e.details ?? '',
     upiId: e.upi_id,
     coverPath: e.cover_path,
@@ -478,7 +487,8 @@ export async function fetchRegistrants(eventId: string): Promise<AdminRegistrant
     ranBefore: (r.ran_before as boolean | null | undefined) ?? null,
     phone: r.phone,
     emergency: r.emergency_contact,
-    km: r.distance_km as Distance,
+    km: r.distance_km as number,
+    warmup: r.warmup === true,
     amount: typeof r.amount_inr === 'number' ? r.amount_inr : null,
     // Photo uploaded in Edit profile first, then the Google one.
     avatar: (avatarPath ? avatars.get(avatarPath) : undefined) ?? googlePhoto,
