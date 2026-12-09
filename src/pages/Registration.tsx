@@ -13,7 +13,7 @@ import {
   payment,
   stravaUrl,
   whatsappCommunityUrl,
-  tagline,
+  taglineParts,
   type Distance,
   type EventSummary,
 } from '../data/site'
@@ -185,7 +185,7 @@ export default function Registration() {
     <>
       <Nav />
       <main>
-        <PageHeaderBand eyebrow="Upcoming event" title="Registration" description={tagline} />
+        <PageHeaderBand eyebrow="Upcoming event" title="Registration" description={taglineParts[0]} />
         <section className="bg-band pb-28">
           <div className="container-site">{event === null ? <StayTuned /> : <div className="min-h-[440px]" />}</div>
         </section>
@@ -371,7 +371,8 @@ function RegistrationForm({ event }: { event: EventSummary }) {
     <>
       <Nav />
       <main>
-        <PageHeaderBand eyebrow={event.title} title="Registration" description={tagline} />
+        {/* Just "Run. Meet. Connect." here; Home and the footer keep the full tagline. */}
+        <PageHeaderBand eyebrow={event.title} title="Registration" description={taglineParts[0]} />
         <section className="bg-band pb-16 md:pb-28">
           {/* The admin's announcement, exactly as typed (line breaks and emoji kept). */}
           {event.details?.trim() && (
@@ -491,17 +492,10 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                         role="radiogroup"
                         aria-label="Distance"
                         data-error={show('distance') ? '' : undefined}
-                        className={cx('relative grid h-14 grid-cols-2 rounded-lg bg-band p-1', show('distance') && 'ring-2 ring-[#dc2626]')}
+                        className={cx('grid grid-cols-2 gap-3 rounded-lg', show('distance') && 'ring-2 ring-[#dc2626] ring-offset-4')}
                       >
-                        <span
-                          aria-hidden="true"
-                          className={cx(
-                            'absolute inset-y-1 w-[calc(50%-4px)] rounded-md bg-ink transition-transform duration-200',
-                            distance === null && 'opacity-0',
-                            distance === 3 ? 'translate-x-full' : 'translate-x-0',
-                          )}
-                          style={{ left: 4 }}
-                        />
+                        {/* Each distance its own bordered tile, so the two read as separate choices even
+                            before one is picked (like "Have you run with 7 AM RUN CLUB before?" below). */}
                         {event.distances.map((d) => (
                           <button
                             key={d}
@@ -509,7 +503,10 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                             role="radio"
                             aria-checked={distance === d}
                             onClick={() => setDistance(d)}
-                            className={cx('relative z-10 rounded-md text-[15px] font-medium transition-colors', distance === d ? 'text-page' : 'text-ink')}
+                            className={cx(
+                              'h-14 rounded-lg border text-[15px] font-medium transition-colors',
+                              distance === d ? 'border-ink bg-ink text-page' : 'border-faint bg-band text-ink hover:border-ink hover:bg-pill',
+                            )}
                           >
                             {d} KM
                           </button>
@@ -546,8 +543,8 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                           aria-checked={ranBefore === o.value}
                           onClick={() => setRanBefore(o.value)}
                           className={cx(
-                            'min-h-14 rounded-lg px-5 py-3 text-left text-[15px] transition-colors',
-                            ranBefore === o.value ? 'bg-ink text-page' : 'bg-band text-ink hover:bg-pill',
+                            'min-h-14 rounded-lg border px-5 py-3 text-left text-[15px] transition-colors',
+                            ranBefore === o.value ? 'border-ink bg-ink text-page' : 'border-faint bg-band text-ink hover:border-ink hover:bg-pill',
                           )}
                         >
                           {o.label}
