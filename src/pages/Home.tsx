@@ -488,7 +488,7 @@ function NextRunCard({ e }: { e: EventSummary }) {
   const open = isOpen(e)
   const badge = open
     ? { text: 'Registrations open', cls: 'bg-chalk text-night', dot: 'bg-night animate-pulse' }
-    : { text: full ? 'Run full' : 'Registrations closed', cls: 'border border-chalk/30 text-chalk', dot: 'bg-chalk/60' }
+    : { text: full ? 'Sold out' : 'Registrations closed', cls: 'border border-chalk/30 text-chalk', dot: 'bg-chalk/60' }
   const details = [
     { label: 'Start', value: formatTime(e.startTime) },
     { label: 'Distance', value: e.distances.map((d) => `${d} KM`).join(' · ') },

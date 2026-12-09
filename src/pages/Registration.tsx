@@ -18,7 +18,7 @@ import {
   type EventSummary,
 } from '../data/site'
 import { useStayTunedCover } from '../lib/content'
-import { useUpcomingEvent } from '../lib/events'
+import { isSoldOut, useUpcomingEvent } from '../lib/events'
 import { useCountdown } from '../lib/hooks'
 import { fetchMyEntry, fetchMyInvites, submitRegistration, watchMyEntry, type MyEntry } from '../lib/registrations'
 import { useSession } from '../lib/session'
@@ -290,10 +290,11 @@ function RegistrationForm({ event }: { event: EventSummary }) {
       live = false
     }
   }, [requested, session, event.id])
-  // The page re-checks the run every 30s; refusedAsClosed covers an admin closing it (or it
-  // filling up) in between, when Register Now comes back refused.
-  const [refusedAsClosed, setRefusedAsClosed] = useState(false)
-  const full = !!event.full
+  // The page re-checks the run every 30s; refusedAs covers an admin closing it (or the last
+  // spot going) in between, when Register Now comes back refused: 'soldout' if that's why.
+  const [refusedAs, setRefusedAs] = useState<'closed' | 'soldout' | null>(null)
+  const refusedAsClosed = refusedAs !== null
+  const full = !!event.full || refusedAs === 'soldout'
   const closed = event.registrationOpen === false || full || refusedAsClosed
   const locked = closed && invite !== 'valid' && !done
   const showPay = !locked && !done && entry !== undefined
@@ -355,7 +356,8 @@ function RegistrationForm({ event }: { event: EventSummary }) {
       return setDone(true)
     }
     if (res.error === 'invite-used') setInvite('used')
-    if (res.error === 'closed') return setRefusedAsClosed(true) // shows the "Registrations closed" screen
+    // Shows the "Sold out" screen if the last spot just went, else "Registrations closed".
+    if (res.error === 'closed') return setRefusedAs((await isSoldOut(event.id)) ? 'soldout' : 'closed')
     setBanner(
       res.error === 'invite-used'
         ? "Your invite for this run has already been used or was removed. Ask the organiser if you think that's wrong."
@@ -400,7 +402,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                   <p className="mt-3 text-sm text-muted">
                     Starts in <span className="font-display font-semibold text-ink">{countdown.label}</span>
                     {/* No spots-left count: only admins see how many have registered. */}
-                    {closed ? <> · {full ? 'Full' : 'Registrations closed'}</> : <> · Limited slots</>}
+                    {closed ? <> · {full ? 'Sold out' : 'Registrations closed'}</> : <> · Limited slots</>}
                   </p>
                 </div>
               </div>
@@ -458,9 +460,9 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                 <p className="py-10 text-center text-sm text-muted">Checking your invite…</p>
               ) : locked ? (
                 <div className="animate-rise py-6">
-                  <p className="eyebrow text-faint">{full ? 'Run full' : 'Registrations closed'}</p>
+                  <p className="eyebrow text-faint">{full ? 'Sold out' : 'Registrations closed'}</p>
                   <h2 className="mt-4 text-[28px] font-light leading-tight md:text-[36px]">
-                    {full ? `${event.title} is full` : `Registrations for ${event.title} are closed`}
+                    {full ? `${event.title} is sold out` : `Registrations for ${event.title} are closed`}
                   </h2>
                   <p className="mt-3 max-w-[460px] text-[15px] leading-6 text-muted">
                     {invite === 'used'
@@ -475,7 +477,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                 <form noValidate onSubmit={onSubmit}>
                   {closed && invite === 'valid' && (
                     <p className="mb-8 rounded-lg bg-band px-5 py-4 text-sm">
-                      <span className="font-medium">You've been invited.</span> Registrations are {full ? 'full' : 'closed'}, but the
+                      <span className="font-medium">You've been invited.</span> {full ? 'This run is sold out' : 'Registrations are closed'}, but the
                       organiser has saved you a spot. Register below.
                     </p>
                   )}

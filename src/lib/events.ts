@@ -55,6 +55,16 @@ export async function fetchUpcomingEvent(): Promise<EventSummary | null> {
   }
 }
 
+/**
+ * Whether this run has sold out (yes/no only: counts are for admins). Asked when Register Now
+ * is refused, so the runner sees "Sold out" rather than "Registrations closed". false if the
+ * check fails.
+ */
+export async function isSoldOut(eventId: string): Promise<boolean> {
+  const { data } = await supabase.rpc('event_full', { p_event: eventId })
+  return data === true
+}
+
 export interface MyRegistration {
   id: string
   event: string
