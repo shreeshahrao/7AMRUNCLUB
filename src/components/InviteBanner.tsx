@@ -8,7 +8,8 @@ import { useSession } from '../lib/session'
  * Tells a signed-in runner an admin has invited them (Admin → Event → Invite runners).
  * Fixed to the bottom of the Home screen only; it can't be dismissed and stays
  * until they register, the invite is removed, or the run starts. "Register now" is the
- * only way the invite is applied on the Registration page (?invite=<id>).
+ * only way the invite is applied on the Registration page (?invite=<id>, with ?run=<id> so it
+ * opens the invited run when several are open).
  */
 export function InviteBanner() {
   const session = useSession()
@@ -46,7 +47,7 @@ export function InviteBanner() {
           </p>
         </div>
         <Link
-          to={`/register?invite=${invite.id}`}
+          to={`/register?run=${invite.eventId}&invite=${invite.id}`}
           className="shrink-0 rounded-full bg-chalk px-5 py-2.5 text-sm font-medium text-night transition-opacity hover:opacity-90"
         >
           Register now →

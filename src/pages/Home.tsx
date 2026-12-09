@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import { Link } from 'react-router'
 import { InviteBanner } from '../components/InviteBanner'
 import { EventCarousel, RacePass, RegisteredCover, WholeCover, useMyEntry } from '../components/RacePass'
+import { RunDateStrip, runDays } from '../components/RunDates'
 import { SketchXFlowBand } from '../components/SketchXFlowCredit'
 import { Footer, Nav } from '../components/SiteChrome'
 import { ButtonLink, Chip, PhotoVeil, Reveal, SectionHeader, cx } from '../components/ui'
@@ -18,7 +19,7 @@ import {
   type Photo,
 } from '../data/site'
 import { usePreviousEvents, useSitePhotos, useStayTunedCover } from '../lib/content'
-import { useUpcomingEvent } from '../lib/events'
+import { useUpcomingEvents } from '../lib/events'
 import { useCountUp, useCountdown, useInView, useMediaQuery } from '../lib/hooks'
 import type { MyEntry } from '../lib/registrations'
 import { useSession } from '../lib/session'
@@ -82,7 +83,8 @@ function CrossfadePhotos({ photos, className }: { photos: Photo[]; className?: s
   )
 }
 
-function Hero({ upcoming }: { upcoming: Upcoming }) {
+/** anyOpen: some upcoming run (not necessarily the soonest) is taking registrations. */
+function Hero({ upcoming, anyOpen }: { upcoming: Upcoming; anyOpen: boolean }) {
   // Edited in Admin → Media. Phones get their own (portrait) photos when there are any;
   // only one set is rendered, so a device never downloads the other set.
   const wide = useSitePhotos('hero')
@@ -121,7 +123,7 @@ function Hero({ upcoming }: { upcoming: Upcoming }) {
         {upcoming && <NextRunCountdown event={upcoming} />}
         <div className="mt-8 animate-rise [animation-delay:1.8s] [text-shadow:none]">
           <ButtonLink to="#upcoming" variant="pill">
-            {upcoming && isOpen(upcoming) ? 'Register for the next run' : 'Next run details'}
+            {anyOpen ? 'Register for the next run' : 'Next run details'}
           </ButtonLink>
         </div>
       </div>
@@ -424,9 +426,10 @@ function StayTunedCard() {
   )
 }
 
-function UpcomingEvent({ upcoming }: { upcoming: Upcoming }) {
+/** Every open run, soonest first: one card each (a single run keeps its title as the heading). */
+function UpcomingEvents({ runs }: { runs: EventSummary[] | undefined }) {
   // While loading, hold the card's space empty so neither version flashes in first.
-  if (upcoming === undefined) {
+  if (runs === undefined) {
     return (
       <section id="upcoming" aria-busy="true" className="bg-page py-16 md:py-28">
         <div className="container-site">
@@ -436,22 +439,38 @@ function UpcomingEvent({ upcoming }: { upcoming: Upcoming }) {
       </section>
     )
   }
-  if (!upcoming) return <StayTunedCard />
+  if (!runs.length) return <StayTunedCard />
+  return <UpcomingByDate runs={runs} />
+}
+
+/** With runs on more than one day, a date strip picks the day; that day's run(s) show below. */
+function UpcomingByDate({ runs }: { runs: EventSummary[] }) {
+  const days = runDays(runs)
+  const [picked, setPicked] = useState(days[0].date)
+  // The picked day can drop out (its run ended or was unpublished): fall back to the soonest.
+  const day = days.find((d) => d.date === picked) ?? days[0]
+  const many = runs.length > 1
   return (
     <section id="upcoming" className="bg-page py-16 md:py-28">
       <div className="container-site">
-        <SectionHeader eyebrow="03 · Upcoming Event" title={upcoming.title} />
-        <NextRunOrPass e={upcoming} />
+        <SectionHeader eyebrow={many ? '03 · Upcoming Events' : '03 · Upcoming Event'} title={many ? 'Upcoming Runs' : runs[0].title} />
+        {days.length > 1 && <RunDateStrip days={days} selected={day.date} onPick={setPicked} className="mb-8" />}
+        {/* flex gap, not space-y-*: the live (SketchXFlow) build turns space-y-* into an invalid rule. */}
+        <div className="flex flex-col gap-10 md:gap-14">
+          {day.runs.map((e) => (
+            <NextRunOrPass key={e.id} e={e} eyebrow={e.id === runs[0].id ? 'Next run' : 'Coming up'} />
+          ))}
+        </div>
       </div>
     </section>
   )
 }
 
 /** Registered runners see their race pass (as on Register); everyone else the run and Register Now. */
-function NextRunOrPass({ e }: { e: EventSummary }) {
+function NextRunOrPass({ e, eyebrow }: { e: EventSummary; eyebrow: string }) {
   const session = useSession()
   const entry = useMyEntry(session?.uid, e.id)
-  if (!entry) return <NextRunCard e={e} />
+  if (!entry) return <NextRunCard e={e} eyebrow={eyebrow} />
   return <RegisteredRunCard e={e} entry={entry} firstName={session?.name.trim().split(/\s+/)[0] ?? ''} />
 }
 
@@ -484,7 +503,7 @@ function RegisteredRunCard({ e, entry, firstName }: { e: EventSummary; entry: My
  * The published run, styled like Registration's race pass: the whole cover poster with the title
  * and date under it, beside a dark panel with the details and a live countdown.
  */
-function NextRunCard({ e }: { e: EventSummary }) {
+function NextRunCard({ e, eyebrow }: { e: EventSummary; eyebrow: string }) {
   const countdown = useCountdown(startsAt(e))
   const full = !!e.full
   const open = isOpen(e)
@@ -503,7 +522,7 @@ function NextRunCard({ e }: { e: EventSummary }) {
       <div className="relative col-span-12 flex flex-col md:col-span-5 md:min-h-[560px]">
         <EventCarousel event={e} className="aspect-[var(--cover-ratio)] w-full" />
         <div className="relative flex flex-col p-6 md:p-8">
-          <p className="eyebrow text-chalk/60">Next run</p>
+          <p className="eyebrow text-chalk/60">{eyebrow}</p>
           <p className="mt-3 text-[34px] font-light leading-[1.05] md:text-[40px]">{e.title}</p>
           <p className="mt-5 inline-flex items-center gap-2 self-start rounded-full border border-chalk/30 bg-night/30 px-4 py-1.5 font-display text-sm font-semibold tracking-wide backdrop-blur-sm">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -586,7 +605,7 @@ function NextRunCard({ e }: { e: EventSummary }) {
             </div>
             {open && (
               <Link
-                to="/register"
+                to={`/register?run=${e.id}`}
                 className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-chalk px-6 text-[15px] font-medium text-night transition-transform hover:-translate-y-0.5"
               >
                 Register Now <span aria-hidden="true">→</span>
@@ -628,19 +647,21 @@ function NextRunCard({ e }: { e: EventSummary }) {
 }
 
 export default function Home() {
-  const upcoming = useUpcomingEvent()
+  const runs = useUpcomingEvents()
+  // The hero counts down to the soonest run; every open run is listed further down.
+  const upcoming: Upcoming = runs === undefined ? undefined : (runs[0] ?? null)
   return (
     <>
       <Nav overHero />
       <main>
-        <Hero upcoming={upcoming} />
+        <Hero upcoming={upcoming} anyOpen={!!runs?.some(isOpen)} />
         <Moments />
         {/* Builder credit mid-page: space above on Moments' white, flush against the grey Previous Events below. */}
         <section className="bg-page pt-10 md:pt-16">
           <SketchXFlowBand className="border-b" />
         </section>
         <PreviousEvents />
-        <UpcomingEvent upcoming={upcoming} />
+        <UpcomingEvents runs={runs} />
       </main>
       <Footer />
       <InviteBanner />

@@ -11,49 +11,50 @@ function today() {
 export const publicMediaUrl = (path: string) => supabase.storage.from('public-media').getPublicUrl(path).data.publicUrl
 
 /**
- * The next run the admin has published (today or later), or null when there is none.
- * Throws if Supabase can't be reached; useUpcomingEvent handles that.
+ * Every run the admin has published for today or later, soonest first ([] when there are none).
+ * More than one can be open at once; Home lists them all and Register asks which one.
+ * Throws if Supabase can't be reached; useUpcomingEvents handles that.
  */
-export async function fetchUpcomingEvent(): Promise<EventSummary | null> {
+export async function fetchUpcomingEvents(): Promise<EventSummary[]> {
   // select('*') keeps this working even before the highlights migration has been run.
-  const { data: e, error } = await supabase
+  const { data, error } = await supabase
     .from('events')
     .select('*')
     .eq('status', 'published')
     .gte('event_date', today())
     .order('event_date')
     .order('start_time')
-    .limit(1)
-    .maybeSingle()
   if (error) throw error // the hook decides: "Stay Tuned" on first load, keep the old copy on a re-check
-  if (!e) return null
-
-  // Only whether it's full: how many registered is for admins (migration 20261205070000).
-  // If the check fails the run shows as open; the database still refuses a full run.
-  const { data: isFull } = await supabase.rpc('event_full', { p_event: e.id })
-  const highlights = ((e.highlights ?? []) as Highlight[]).filter((h) => h?.title?.trim())
-  return {
-    id: e.id,
-    batch: e.batch_no,
-    title: e.title,
-    date: e.event_date,
-    startTime: String(e.start_time).slice(0, 5),
-    meetingPoint: e.meeting_point,
-    mapUrl: e.map_url ?? null,
-    distances: e.distances as Distance[],
-    warmupKm: (e.warmup_km as number | null | undefined) ?? null,
-    feeInr: e.fee_inr,
-    cover: e.cover_path ? publicMediaUrl(e.cover_path) : stayTunedCover,
-    gallery: ((e.gallery_paths ?? []) as string[]).map(publicMediaUrl),
-    registered: 0, // not shared with visitors
-    full: isFull === true,
-    maxRunners: e.max_runners,
-    registrationOpen: e.registration_open,
-    details: e.details ?? '',
-    qrUrl: e.qr_path ? publicMediaUrl(e.qr_path) : null,
-    upiId: e.upi_id ?? null,
-    highlights,
-  }
+  return Promise.all(
+    (data ?? []).map(async (e): Promise<EventSummary> => {
+      // Only whether it's full: how many registered is for admins (migration 20261205070000).
+      // If the check fails the run shows as open; the database still refuses a full run.
+      const { data: isFull } = await supabase.rpc('event_full', { p_event: e.id })
+      const highlights = ((e.highlights ?? []) as Highlight[]).filter((h) => h?.title?.trim())
+      return {
+        id: e.id,
+        batch: e.batch_no,
+        title: e.title,
+        date: e.event_date,
+        startTime: String(e.start_time).slice(0, 5),
+        meetingPoint: e.meeting_point,
+        mapUrl: e.map_url ?? null,
+        distances: e.distances as Distance[],
+        warmupKm: (e.warmup_km as number | null | undefined) ?? null,
+        feeInr: e.fee_inr,
+        cover: e.cover_path ? publicMediaUrl(e.cover_path) : stayTunedCover,
+        gallery: ((e.gallery_paths ?? []) as string[]).map(publicMediaUrl),
+        registered: 0, // not shared with visitors
+        full: isFull === true,
+        maxRunners: e.max_runners,
+        registrationOpen: e.registration_open,
+        details: e.details ?? '',
+        qrUrl: e.qr_path ? publicMediaUrl(e.qr_path) : null,
+        upiId: e.upi_id ?? null,
+        highlights,
+      }
+    }),
+  )
 }
 
 /**
@@ -118,17 +119,17 @@ export function useMyRegistrations(uid: string | undefined) {
   return rows
 }
 
-/** undefined while loading, then the published run or null. */
-export function useUpcomingEvent(refreshMs = 30_000) {
-  const [event, setEvent] = useState<EventSummary | null | undefined>(undefined)
+/** undefined while loading, then every upcoming published run, soonest first ([] for none). */
+export function useUpcomingEvents(refreshMs = 30_000) {
+  const [events, setEvents] = useState<EventSummary[] | undefined>(undefined)
   useEffect(() => {
     let live = true
-    fetchUpcomingEvent()
-      .catch(() => null) // first load failed: show "Stay Tuned" rather than stale details
-      .then((e) => live && setEvent(e))
+    fetchUpcomingEvents()
+      .catch(() => []) // first load failed: show "Stay Tuned" rather than stale details
+      .then((list) => live && setEvents(list))
     const recheck = async () => {
-      const e = await fetchUpcomingEvent().catch(() => undefined) // a failed re-check keeps what's showing
-      if (live && e !== undefined) setEvent(e)
+      const list = await fetchUpcomingEvents().catch(() => undefined) // a failed re-check keeps what's showing
+      if (live && list !== undefined) setEvents(list)
     }
     // Instant: Supabase Realtime tells open pages the moment an admin saves a run
     // (e.g. closes registrations). Changes arriving together are fetched once.
@@ -150,5 +151,5 @@ export function useUpcomingEvent(refreshMs = 30_000) {
       supabase.removeChannel(channel)
     }
   }, [refreshMs])
-  return event
+  return events
 }

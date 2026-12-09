@@ -1,9 +1,10 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { EventCarousel, RacePass, RegisteredCover } from '../components/RacePass'
 import { SketchXFlowBand } from '../components/SketchXFlowCredit'
 import { Footer, Nav } from '../components/SiteChrome'
+import { RunDateStrip, runDays } from '../components/RunDates'
 import { FormBanner, PhoneField, TextField } from '../components/forms'
 import { Button, ButtonLink, MapLink, PageHeaderBand, PhotoVeil, cx } from '../components/ui'
 import {
@@ -19,7 +20,7 @@ import {
   type EventSummary,
 } from '../data/site'
 import { useStayTunedCover } from '../lib/content'
-import { isSoldOut, useUpcomingEvent } from '../lib/events'
+import { isSoldOut, useUpcomingEvents } from '../lib/events'
 import { useCountdown } from '../lib/hooks'
 import { fetchMyEntry, fetchMyInvites, submitRegistration, watchMyEntry, type MyEntry } from '../lib/registrations'
 import { useSession } from '../lib/session'
@@ -175,17 +176,24 @@ function StayTuned() {
   )
 }
 
-/** Registers for the run the admin has published; with none published, shows Stay Tuned. */
+/**
+ * Registers for one published run: the one in the link (?run=<id>, from its Register Now on Home
+ * or an invite), else the soonest. With several open, a picker switches between them. With none
+ * published, shows Stay Tuned.
+ */
 export default function Registration() {
-  const event = useUpcomingEvent() // undefined while loading, null when nothing is published
-  if (event) return <RegistrationForm event={event} />
+  const runs = useUpcomingEvents() // undefined while loading, [] when nothing is published
+  const wanted = useSearchParams()[0].get('run')
+  const event = runs?.find((r) => r.id === wanted) ?? runs?.[0]
+  // keyed by run, so switching runs starts that run's own form (and its own saved draft)
+  if (event) return <RegistrationForm key={event.id} event={event} runs={runs ?? []} />
   return (
     <>
       <Nav />
       <main>
         <PageHeaderBand eyebrow="Upcoming event" title="Registration" description={taglineParts[0]} />
         <section className="bg-band pb-28">
-          <div className="container-site">{event === null ? <StayTuned /> : <div className="min-h-[440px]" />}</div>
+          <div className="container-site">{runs ? <StayTuned /> : <div className="min-h-[440px]" />}</div>
         </section>
       </main>
       <Footer />
@@ -193,7 +201,60 @@ export default function Registration() {
   )
 }
 
-function RegistrationForm({ event }: { event: EventSummary }) {
+/**
+ * Several runs open at once: a date strip (one tab per day with a run) picks the day, and the
+ * run being registered for is that day's first. A day with more than one run also lists them.
+ */
+function RunPicker({ runs, current }: { runs: EventSummary[]; current: EventSummary }) {
+  const days = runDays(runs)
+  const today = days.find((d) => d.date === current.date)?.runs ?? [current]
+  return (
+    <div className="container-site mb-6">
+      <div className="rounded-2xl bg-page p-6 md:px-10 md:py-8">
+        <p className="eyebrow text-faint">Choose your run</p>
+        <RunDateStrip days={days} selected={current.date} hrefOf={(date) => `/register?run=${days.find((d) => d.date === date)!.runs[0].id}`} className="mt-4" />
+        {today.length > 1 && (
+          <div className="mt-3 flex flex-wrap gap-3">
+            {today.map((r) => {
+              const shut = r.registrationOpen === false || !!r.full
+              return (
+                <Link
+                  key={r.id}
+                  to={`/register?run=${r.id}`}
+                  replace
+                  aria-current={r.id === current.id ? 'true' : undefined}
+                  className={cx(
+                    'inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm transition-colors',
+                    r.id === current.id ? 'bg-ink text-page' : 'border border-line text-ink hover:bg-band',
+                  )}
+                >
+                  <span className="font-medium">{r.title}</span>
+                  <span className={r.id === current.id ? 'text-page/70' : 'text-faint'}>
+                    {formatTime(r.startTime)}
+                    {shut && ` · ${r.full ? 'Sold out' : 'Closed'}`}
+                  </span>
+                </Link>
+              )
+            })}
+          </div>
+        )}
+        {/* The chosen day's run, named under the strip so it's clear what's being registered for. */}
+        {today.length === 1 && (
+          <p className="mt-4 text-[15px]">
+            <span className="font-medium">{current.title}</span>
+            <span className="text-faint">
+              {' '}
+              · {formatTime(current.startTime)} · {current.meetingPoint}
+              {(current.registrationOpen === false || current.full) && ` · ${current.full ? 'Sold out' : 'Registrations closed'}`}
+            </span>
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function RegistrationForm({ event, runs }: { event: EventSummary; runs: EventSummary[] }) {
   const session = useSession()
   const startsAt = useMemo(() => new Date(`${event.date}T${event.startTime}:00`), [event.date, event.startTime])
   const countdown = useCountdown(startsAt)
@@ -376,6 +437,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
         {/* Just "Run. Meet. Connect." here; Home and the footer keep the full tagline. */}
         <PageHeaderBand eyebrow={event.title} title="Registration" description={taglineParts[0]} />
         <section className="bg-band pb-16 md:pb-28">
+          {runs.length > 1 && <RunPicker runs={runs} current={event} />}
           {/* The admin's announcement, exactly as typed (line breaks and emoji kept). */}
           {event.details?.trim() && (
             <div className="container-site mb-6">
