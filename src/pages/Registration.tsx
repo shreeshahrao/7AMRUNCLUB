@@ -30,12 +30,9 @@ const MAX_BYTES = 5 * 1024 * 1024
 const WAIVER =
   'I voluntarily participate in this event at my own risk. I confirm that I am medically fit to participate. I understand that 7AM RUN CLUB, its organizers, volunteers, and partners are not liable for any injury, loss, or damage arising from my participation. I also understand that photographs and videos may be taken during the event and grant 7AM RUN CLUB permission to use them for promotional purposes, including on social media and other marketing materials, without compensation. I am aware that the registration fee is not refundable at any cost.'
 
-function StepLabel({ n, children }: { n: number; children: string }) {
-  return (
-    <p className="eyebrow mb-4 text-faint">
-      Step {n} · {children}
-    </p>
-  )
+/** A section's small title: "Pay", "Add your details", "Payment proof" (no step numbers). */
+function StepLabel({ children }: { children: string }) {
+  return <p className="eyebrow mb-4 text-faint">{children}</p>
 }
 
 function ProofUpload({ file, onFile, error }: { file: File | null; onFile: (f: File | null) => void; error?: string }) {
@@ -392,7 +389,9 @@ function RegistrationForm({ event }: { event: EventSummary }) {
           {/* Once registered both cards are short, so they match heights; while registering the
               event card stays its own height and sticks beside the long form. */}
           <div className={cx('container-site grid grid-cols-12 gap-6', done ? 'items-stretch' : 'items-start')}>
-            <aside className={cx('col-span-12 space-y-6 md:col-span-5', !done && 'md:sticky md:top-24')}>
+            {/* flex gap, not space-y-6: the live (SketchXFlow) build turns space-y-* into an invalid
+                rule, which left the event and Pay cards touching on phones. */}
+            <aside className={cx('col-span-12 flex flex-col gap-6 md:col-span-5', !done && 'md:sticky md:top-24')}>
               {done ? (
                 // Registered: the cover with just the run and its date, beside the race pass
                 // (which has the rest). Home shows the same pair.
@@ -422,7 +421,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                 </div>
               )}
               {showPay && !free && <div className="rounded-2xl bg-page p-6">
-                <StepLabel n={2}>Pay</StepLabel>
+                <StepLabel>Pay</StepLabel>
                 <div className="flex flex-wrap items-center gap-6">
                   <div className="rounded-lg border border-line p-3">
                     {/* The QR the admin uploaded for this run; only generated when there isn't one. */}
@@ -488,7 +487,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
                       organiser has saved you a spot. Register below.
                     </p>
                   )}
-                  <StepLabel n={1}>Your details</StepLabel>
+                  <StepLabel>Add your details</StepLabel>
                   <div className="grid grid-cols-1 gap-x-4 gap-y-5 sm:grid-cols-2">
                     <TextField label="Full name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} error={show('name')} />
                     <PhoneField label="Phone number" value={phone} onChange={setPhone} error={show('phone')} />
@@ -536,7 +535,7 @@ function RegistrationForm({ event }: { event: EventSummary }) {
 
                   {!free && (
                     <div className="mt-10">
-                      <StepLabel n={3}>Payment proof</StepLabel>
+                      <StepLabel>Payment proof</StepLabel>
                       <ProofUpload file={proof} onFile={setProof} error={show('proof')} />
                     </div>
                   )}
