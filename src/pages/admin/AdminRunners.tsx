@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { NO_FILTER, RunnerFilterBar, firstRunLabel, matches, type RunnerFilter } from '../../components/RunnerFilters'
 import { AdminNav, Footer } from '../../components/SiteChrome'
 import { FormBanner } from '../../components/forms'
-import { Button, PageHeaderBand } from '../../components/ui'
+import { Button, PageHeaderBand, cx } from '../../components/ui'
 import { formatLongDate, formatPhone } from '../../data/site'
 import { genderLabel } from '../../lib/profile'
-import { deleteRunner, fetchRunners, type RunnerRow } from '../../lib/registrations'
+import { deleteRunner, fetchAdmins, fetchRunners, type AdminRow, type RunnerRow } from '../../lib/registrations'
+import { useSession } from '../../lib/session'
 
 /** "Delete this runner?" Says exactly what goes, since it can't be undone. */
 function ConfirmDeleteRunner({ runner, onClose, onDeleted }: { runner: RunnerRow; onClose: () => void; onDeleted: () => void }) {
@@ -52,6 +53,79 @@ function ConfirmDeleteRunner({ runner, onClose, onDeleted }: { runner: RunnerRow
           </Button>
         </div>
       </div>
+    </div>
+  )
+}
+
+/**
+ * Who can get into the admin pages: the club's own account, then the sub-admins. The list
+ * comes from the accounts themselves, so an admin added in the SQL editor shows up here as
+ * soon as they have signed in once (migration 20261205100000_admin_emails).
+ */
+function AdminTeam() {
+  const [admins, setAdmins] = useState<AdminRow[] | undefined>(undefined)
+  const [error, setError] = useState('')
+  const me = useSession()?.uid
+
+  useEffect(() => {
+    fetchAdmins().then((rows) => {
+      if (rows === null) setError("Couldn't load the admin team. Check your internet and try again.")
+      setAdmins(rows ?? [])
+    })
+  }, [])
+
+  return (
+    <div className="mb-6 rounded-2xl bg-page p-5 md:p-10">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-[22px] font-light leading-tight">Admin team</h2>
+        {admins && <p className="text-xs text-faint">{admins.length === 1 ? '1 admin' : `${admins.length} admins`}</p>}
+      </div>
+      <p className="mt-1 text-sm text-faint">Everyone who can open these pages. Admins are added in Supabase, not here.</p>
+
+      {error && (
+        <div className="mt-5">
+          <FormBanner>{error}</FormBanner>
+        </div>
+      )}
+
+      {admins === undefined ? (
+        <p className="py-8 text-center text-sm text-muted">Loading admins…</p>
+      ) : (
+        <ul className="mt-5 divide-y divide-line">
+          {admins.map((a) => (
+            <li key={a.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-line font-display text-xs font-semibold text-muted">
+                {a.avatar ? <img src={a.avatar} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : initialsOf(a.name)}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="truncate capitalize">{a.name}</span>
+                  <span
+                    className={cx(
+                      'rounded-full px-2.5 py-0.5 text-[11px] uppercase tracking-[0.12em]',
+                      a.main ? 'bg-ink text-page' : 'border border-line text-muted',
+                    )}
+                  >
+                    {a.main ? 'Main admin' : 'Sub-admin'}
+                  </span>
+                  {a.id === me && <span className="text-xs text-faint">You</span>}
+                </span>
+                <span className="mt-0.5 block truncate text-xs text-faint">{a.email}</span>
+              </span>
+              <span className="text-sm text-muted">
+                {a.phone ? (
+                  <a href={`tel:+91${a.phone}`} className="underline-offset-4 hover:underline">
+                    {formatPhone(a.phone)}
+                  </a>
+                ) : (
+                  '—'
+                )}
+              </span>
+              <span className="w-full text-xs text-faint sm:w-auto sm:text-sm">Since {formatLongDate(a.joined.slice(0, 10))}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
@@ -127,9 +201,14 @@ export default function AdminRunners() {
     <>
       <AdminNav />
       <main>
-        <PageHeaderBand eyebrow="Admin · 7AM Run Club" title="Runners" description="Everyone who has signed in. Filter by age, gender and first run with 7AM." />
+        <PageHeaderBand
+          eyebrow="Admin · 7AM Run Club"
+          title="Runners"
+          description="The admin team, and everyone who has signed in. Filter runners by age, gender and first run with 7AM."
+        />
         <section className="bg-band pb-28">
           <div className="container-site">
+            <AdminTeam />
             {/* On phones, the table scrolls sideways inside the card instead of widening the page. */}
             <div className="rounded-2xl bg-page p-5 md:p-10 max-md:[&_table]:block max-md:[&_table]:overflow-x-auto max-md:[&_table]:whitespace-nowrap">
               <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-6">

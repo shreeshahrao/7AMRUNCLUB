@@ -1,4 +1,4 @@
-import type { Distance, Status } from '../data/site'
+import { mainAdminEmail, type Distance, type Status } from '../data/site'
 import { ageFrom, type Gender } from './profile'
 import { supabase } from './supabase'
 
@@ -320,6 +320,47 @@ export async function fetchRunners(): Promise<RunnerRow[] | null> {
       firstRun,
     }
   })
+}
+
+export interface AdminRow {
+  id: string
+  name: string
+  email: string
+  phone: string | null // null when it's still the Google sign-up placeholder
+  avatar: string | null
+  joined: string
+  /** The club's own account (data/site mainAdminEmail); the rest are sub-admins. */
+  main: boolean
+}
+
+/**
+ * The admin team, for Admin → Runners. Main admin first, then the sub-admins oldest first
+ * (the order they joined). Admins can read every profile, so this needs no new policy.
+ */
+export async function fetchAdmins(): Promise<AdminRow[] | null> {
+  const { data, error } = await supabase
+    .from('profiles')
+    // '*' so this keeps working whichever optional columns exist yet.
+    .select('*')
+    .eq('role', 'admin')
+    .order('created_at', { ascending: true })
+  if (error || !data) return null
+
+  const avatars = await sign(
+    'avatars',
+    data.flatMap((p) => (p.avatar_path ? [p.avatar_path as string] : [])),
+  )
+  return data
+    .map((p) => ({
+      id: p.id,
+      name: p.full_name,
+      email: p.email,
+      phone: p.phone && p.phone !== '0000000000' ? p.phone : null,
+      avatar: (p.avatar_path ? avatars.get(p.avatar_path) : undefined) ?? p.google_photo_url ?? null,
+      joined: p.created_at,
+      main: (p.email as string)?.toLowerCase() === mainAdminEmail,
+    }))
+    .sort((a, b) => Number(b.main) - Number(a.main))
 }
 
 export interface MyInvite {

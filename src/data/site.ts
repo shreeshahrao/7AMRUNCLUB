@@ -312,6 +312,13 @@ export const profileBanner = img('carousel-sunny-group.jpg')
 
 export type Status = 'pending' | 'verified' | 'rejected'
 
+/**
+ * The club's own account. Every admin can do the same things (the database makes no
+ * distinction); this only labels who the club belongs to in Admin → Runners, so the
+ * other admins read as sub-admins helping out.
+ */
+export const mainAdminEmail = 'shreeshatech08@gmail.com'
+
 
 export const formatPhone = (d: string) => (d.length === 10 ? `${d.slice(0, 5)} ${d.slice(5)}` : d)
 
