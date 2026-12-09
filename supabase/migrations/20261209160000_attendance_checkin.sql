@@ -1,6 +1,6 @@
--- Attendance by QR code. Each registration gets a secret check-in code; once the spot is
--- confirmed (payment verified, or a free run) the runner's race pass and confirmation email show
--- it as a QR code. At the run an admin scans it (Admin → Registrations → Scan attendance), which
+-- Attendance by QR code. Each registration gets a secret check-in code; on a paid run, once an
+-- admin verifies the payment, the runner's race pass and confirmation email show it as a QR
+-- code (free runs have none). At the run an admin scans it (Admin → Registrations → Scan attendance), which
 -- stamps attended_at. Admins can also mark someone present by hand from the list.
 --
 -- Runners can read their own code (existing "read own or admin" policy) but can't change
