@@ -63,7 +63,7 @@ Deno.serve(async (req) => {
     const [{ data: ev }, { data: profile }, { data: checkin }] = await Promise.all([
       supabase
         .from('events')
-        .select('title, event_date, start_time, meeting_point, map_url')
+        .select('title, event_date, start_time, meeting_point, map_url, fee_inr')
         .eq('id', reg.event_id)
         .single(),
       supabase.from('profiles').select('email').eq('id', reg.user_id).maybeSingle(),
@@ -82,8 +82,8 @@ Deno.serve(async (req) => {
       ev.map_url?.trim() || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ev.meeting_point ?? '')}`
 
     // Gmail drops data: images, so the QR goes as an attachment the HTML points at (cid:).
-    // Same text as the race pass QR: the prefix, then the code.
-    const token = checkin?.checkin_token as string | undefined
+    // Same text as the race pass QR: the prefix, then the code. Paid runs only, like the site.
+    const token = ev.fee_inr > 0 ? (checkin?.checkin_token as string | undefined) : undefined
     const qrPng = token
       ? await QRCode.toBuffer(`7AMRUN-CHECKIN:${token}`, { type: 'png', width: 480, margin: 2, errorCorrectionLevel: 'M' })
       : null
@@ -121,7 +121,7 @@ ${qrBlock}
 <p style="color:#8a8a8a;font-size:12px;margin:16px 0 0">Instagram: <a href="https://www.instagram.com/7amrunclub/" style="color:#8a8a8a">@7amrunclub</a></p>
 </td></tr></table></body></html>`
 
-    const text = `You're in, ${reg.full_name}!\n\nYour payment is verified and your spot for ${ev.title} is confirmed.\n\nDate: ${date}\nStart: ${time}\nDistance: ${reg.distance_km} km${ev.meeting_point ? `\nMeet at: ${ev.meeting_point}\nMap: ${map}` : ''}\n\nShow your check-in QR (attached, and on your race pass at 7amrunclub.sketchxflow.com) at the start line.\n\nSee you at the start line at ${time}.\n— Team 7AM Run Club`
+    const text = `You're in, ${reg.full_name}!\n\nYour payment is verified and your spot for ${ev.title} is confirmed.\n\nDate: ${date}\nStart: ${time}\nDistance: ${reg.distance_km} km${ev.meeting_point ? `\nMeet at: ${ev.meeting_point}\nMap: ${map}` : ''}${qrPng ? '\n\nShow your check-in QR (attached, and on your race pass at 7amrunclub.sketchxflow.com) at the start line.' : ''}\n\nSee you at the start line at ${time}.\n— Team 7AM Run Club`
 
     await transport.sendMail({
       from: `"7AM Run Club" <${GMAIL_USER}>`,
