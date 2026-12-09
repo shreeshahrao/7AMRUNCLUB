@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
+import { AttendanceScanner } from '../../components/AttendanceScanner'
 import { CROPS, CropDialog, coverShapeOf, type CoverShape, type CropSpec } from '../../components/CropDialog'
 import { NO_FILTER, RunnerFilterBar, firstRunLabel, matches, type FirstRun, type RunnerFilter } from '../../components/RunnerFilters'
 import { genderLabel } from '../../lib/profile'
@@ -25,15 +26,18 @@ import {
   fetchAdminEvents,
   fetchInvites,
   fetchRegistrants,
+  canCheckIn,
   resetRegistration,
   revokeInvite,
   searchRunners,
+  setAttendance,
   setRegistrationStatus,
   type AdminEventOption,
   type AdminRegistrant,
   type Invite,
   type RunnerOption,
 } from '../../lib/registrations'
+import { useSession } from '../../lib/session'
 import { supabase } from '../../lib/supabase'
 import { newId } from '../../lib/uuid'
 import { StatusChip } from '../Profile'
@@ -1120,13 +1124,17 @@ function RegistrationsTab() {
   const [eventId, setEventId] = useState<string>('')
   const [rows, setRows] = useState<AdminRegistrant[] | undefined>(undefined)
   const [loadError, setLoadError] = useState('')
-  const [filter, setFilter] = useState<'all' | 5 | 3 | 'warmup' | Status>('all')
+  const [filter, setFilter] = useState<'all' | 5 | 3 | 'warmup' | Status | 'present' | 'absent'>('all')
+  const adminId = useSession()?.uid ?? ''
+  const [scanning, setScanning] = useState(false)
   const [rf, setRf] = useState<RunnerFilter>(NO_FILTER)
   const [q, setQ] = useState('')
   const [viewing, setViewing] = useState<AdminRegistrant | null>(null)
   // True when the popup was opened from a row's Delete button (asks to reset straight away).
   const [askReset, setAskReset] = useState(false)
   const event = events?.find((e) => e.id === eventId)
+  // Attendance (scanner, column, stat, filters) is for paid runs only.
+  const free = event?.feeInr === 0
   // The warm-up filter and count show for a run that offers one (or still has warm-up sign-ups).
   const hasWarmup = !!event?.warmupKm || (rows ?? []).some((r) => r.warmup)
 
@@ -1173,7 +1181,15 @@ function RegistrationsTab() {
       all.filter(
         (r) =>
           (filter === 'all' ||
-            (filter === 'warmup' ? r.warmup : typeof filter === 'number' ? !r.warmup && r.km === filter : r.status === filter)) &&
+            (filter === 'warmup'
+              ? r.warmup
+              : filter === 'present'
+                ? !!r.attendedAt
+                : filter === 'absent'
+                  ? !r.attendedAt && canCheckIn(r.status)
+                  : typeof filter === 'number'
+                    ? !r.warmup && r.km === filter
+                    : r.status === filter)) &&
           matches(rf, { age: r.age, gender: r.gender, firstRun: firstRunOf(r) }) &&
           (!q || r.name.toLowerCase().includes(q.toLowerCase()) || (/\d/.test(q) && r.phone.includes(q.replace(/\D/g, '')))),
       ),
@@ -1186,6 +1202,18 @@ function RegistrationsTab() {
     three: all.filter((r) => !r.warmup && r.km === 3 && r.status !== 'rejected').length,
     warmup: all.filter((r) => r.warmup && r.status !== 'rejected').length,
     pending: all.filter((r) => r.status === 'pending').length,
+    // At a paid run: verified runners, and how many of them have been checked in.
+    confirmed: all.filter((r) => canCheckIn(r.status)).length,
+    present: all.filter((r) => r.attendedAt).length,
+  }
+  const markPresent = async (id: string, present: boolean) => {
+    const before = rows?.find((r) => r.id === id)?.attendedAt ?? null
+    const apply = (at: string | null) => setRows((rs) => rs?.map((r) => (r.id === id ? { ...r, attendedAt: at } : r)))
+    apply(present ? new Date().toISOString() : null)
+    if (!(await setAttendance(id, present, adminId))) {
+      apply(before)
+      setLoadError("Couldn't save attendance. Check your internet and try again.")
+    }
   }
 
   // What they paid: saved on the registration; the run's current fee for rows from before that.
@@ -1194,7 +1222,7 @@ function RegistrationsTab() {
 
   function exportCsv() {
     // Screenshot links are signed and stop working after an hour.
-    const head = ['Name', 'Age', 'Gender', 'First run with 7AM', 'Phone', 'Emergency', 'Distance', 'Amount (₹)', 'Registered', 'Status', 'Payment screenshot (1-hour link)']
+    const head = ['Name', 'Age', 'Gender', 'First run with 7AM', 'Phone', 'Emergency', 'Distance', 'Amount (₹)', 'Registered', 'Status', 'Checked in', 'Payment screenshot (1-hour link)']
     const lines = shown.map((r) => [
       r.name,
       r.age ?? '',
@@ -1206,6 +1234,7 @@ function RegistrationsTab() {
       amountOf(r) ?? '',
       formatDateTime(r.at),
       r.status,
+      r.attendedAt ? formatDateTime(r.attendedAt) : '',
       r.proof ?? '',
     ])
     const csv = [head, ...lines].map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')
@@ -1224,6 +1253,12 @@ function RegistrationsTab() {
     { key: 'pending', label: 'Pending' },
     { key: 'verified', label: 'Verified' },
     { key: 'rejected', label: 'Rejected' },
+    ...(free
+      ? []
+      : [
+          { key: 'present' as const, label: 'Checked in' },
+          { key: 'absent' as const, label: 'Not checked in' },
+        ]),
   ]
 
   return (
@@ -1252,18 +1287,25 @@ function RegistrationsTab() {
           onChange={(e) => setQ(e.target.value)}
           className="h-12 w-full rounded-lg bg-band px-4 text-sm font-normal outline-none focus:ring-2 focus:ring-ink/60 sm:w-64"
         />
-        <Button variant="outline" onClick={exportCsv} className="h-12 sm:ml-auto">
+        {/* The start-line camera: marks runners present by their race-pass QR. */}
+        {event && !free && (
+          <Button onClick={() => setScanning(true)} className="h-12 sm:ml-auto">
+            Scan attendance
+          </Button>
+        )}
+        <Button variant="outline" onClick={exportCsv} className={cx('h-12', (!event || free) && 'sm:ml-auto')}>
           Export CSV
         </Button>
       </div>
 
-      <div className={cx('mt-8 grid grid-cols-2 gap-3 md:gap-6', hasWarmup ? 'md:grid-cols-5' : 'md:grid-cols-4')}>
+      <div className={cx('mt-8 grid grid-cols-2 gap-3 md:gap-6', ['md:grid-cols-4', 'md:grid-cols-5', 'md:grid-cols-6'][Number(hasWarmup) + Number(!free)])}>
         {[
           ['Registered', counts.registered],
           ['5 KM', counts.five],
           ['3 KM', counts.three],
           ...(hasWarmup ? [[`Warm-up${event?.warmupKm ? ` · ${event.warmupKm} KM` : ''}`, counts.warmup]] : []),
           ['Pending payment', counts.pending],
+          ...(free ? [] : [['Checked in', `${counts.present} / ${counts.confirmed}`]]),
         ].map(([label, n]) => (
           <div key={label} className="rounded-xl border border-line p-5">
             <p className="font-display text-[40px] font-semibold leading-none">{n}</p>
@@ -1300,7 +1342,7 @@ function RegistrationsTab() {
       <table className="mt-6 w-full text-left text-sm">
         <thead className="sticky top-20 bg-page">
           <tr className="border-b border-ink text-xs uppercase tracking-[0.12em] text-faint">
-            {['Runner', 'Age', 'Gender', 'First run', 'Phone', 'Emergency', 'Km', 'Amount', 'Payment', 'Registered', 'Status'].map((h) => (
+            {['Runner', 'Age', 'Gender', 'First run', 'Phone', 'Emergency', 'Km', 'Amount', 'Payment', 'Registered', 'Status', ...(free ? [] : ['Attendance'])].map((h) => (
               <th key={h} className="py-3 font-normal">
                 {h}
               </th>
@@ -1373,6 +1415,36 @@ function RegistrationsTab() {
                   </button>
                 </span>
               </td>
+              {!free && (
+                <td className="whitespace-nowrap py-3">
+                  {r.attendedAt ? (
+                    <span className="flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1 text-xs text-page">
+                        ✓ {new Date(r.attendedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => markPresent(r.id, false)}
+                        aria-label={`Undo ${r.name}'s check-in`}
+                        className="text-xs text-muted underline-offset-4 hover:text-ink hover:underline"
+                      >
+                        Undo
+                      </button>
+                    </span>
+                  ) : canCheckIn(r.status) ? (
+                    // By hand, for a runner whose phone died or who forgot the QR.
+                    <button
+                      type="button"
+                      onClick={() => markPresent(r.id, true)}
+                      className="h-8 rounded-full border border-line px-3 text-xs transition-colors hover:bg-ink hover:text-page"
+                    >
+                      Mark present
+                    </button>
+                  ) : (
+                    <span className="text-faint">—</span>
+                  )}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -1382,6 +1454,17 @@ function RegistrationsTab() {
       {events?.length === 0 && <p className="py-10 text-center text-sm text-muted">Post a run on the Event tab first.</p>}
       {rows !== undefined && all.length === 0 && !loadError && <p className="py-10 text-center text-sm text-muted">No one has registered for this run yet.</p>}
       {all.length > 0 && shown.length === 0 && <p className="py-10 text-center text-sm text-muted">No registrations match.</p>}
+      {scanning && event && !free && (
+        <AttendanceScanner
+          eventId={event.id}
+          title={event.title}
+          adminId={adminId}
+          checkedIn={counts.present}
+          confirmed={counts.confirmed}
+          onCheckedIn={(id, at) => setRows((rs) => rs?.map((r) => (r.id === id ? { ...r, attendedAt: at } : r)))}
+          onClose={() => setScanning(false)}
+        />
+      )}
       {viewing && (
         <ProofViewer
           key={`${viewing.id}-${askReset}`}

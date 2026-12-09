@@ -410,7 +410,16 @@ function RegistrationForm({ event, runs }: { event: EventSummary; runs: EventSum
     setBusy(false)
     if (res.ok) {
       registeredHere.current = true
-      setEntry({ km: kmOf(distance), warmup: distance === 'warmup', status: 'pending' })
+      // Read it back for the check-in code (a free run shows its QR straight away).
+      setEntry(
+        (await fetchMyEntry(session.uid, event.id)) ?? {
+          km: kmOf(distance),
+          warmup: distance === 'warmup',
+          status: 'pending',
+          checkinCode: null,
+          attendedAt: null,
+        },
+      )
       return setDone(true)
     }
     if (res.error === 'already') {
@@ -521,6 +530,8 @@ function RegistrationForm({ event, runs }: { event: EventSummary; runs: EventSum
                   already={already}
                   firstName={name.trim().split(/\s+/)[0] ?? ''}
                   countdown={countdown.label}
+                  checkinCode={entry?.checkinCode}
+                  attendedAt={entry?.attendedAt}
                 />
               ) : entry === undefined ? (
                 <p className="py-10 text-center text-sm text-muted">Checking your registration…</p>

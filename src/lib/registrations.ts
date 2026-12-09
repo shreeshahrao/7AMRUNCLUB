@@ -62,6 +62,10 @@ export interface MyEntry {
   km: number
   warmup: boolean
   status: Status
+  /** Secret code shown as the check-in QR (migration 20261209160000); null before it has run. */
+  checkinCode: string | null
+  /** When an admin marked them present at the run. */
+  attendedAt: string | null
 }
 
 /**
@@ -76,7 +80,15 @@ export async function fetchMyEntry(uid: string, eventId: string): Promise<MyEntr
     .eq('user_id', uid)
     .eq('event_id', eventId)
     .maybeSingle()
-  return data ? { km: data.distance_km as number, warmup: data.warmup === true, status: data.status as Status } : null
+  return data
+    ? {
+        km: data.distance_km as number,
+        warmup: data.warmup === true,
+        status: data.status as Status,
+        checkinCode: (data.checkin_token as string | undefined) ?? null,
+        attendedAt: (data.attended_at as string | null | undefined) ?? null,
+      }
+    : null
 }
 
 /**
@@ -144,6 +156,8 @@ export interface AdminRegistrant {
   proof: string | null // signed URL of the payment screenshot
   at: string
   status: Status
+  /** When they were marked present at the run (scanned or by hand); null if not yet. */
+  attendedAt: string | null
 }
 
 const SIGNED_FOR = 60 * 60 // seconds
@@ -495,6 +509,7 @@ export async function fetchRegistrants(eventId: string): Promise<AdminRegistrant
     proof: r.payment_path ? (proofs.get(r.payment_path) ?? null) : null,
     at: r.created_at,
     status: r.status as Status,
+    attendedAt: (r.attended_at as string | null | undefined) ?? null,
   }))
 }
 
@@ -502,6 +517,70 @@ export async function setRegistrationStatus(id: string, status: Status) {
   const { error } = await supabase
     .from('registrations')
     .update({ status, reviewed_at: new Date().toISOString() })
+    .eq('id', id)
+  return !error
+}
+
+// ---------- attendance (migration 20261209160000) ----------
+
+/** What the check-in QR holds: a prefix (so other QR codes are recognised as not ours) and the code. */
+const CHECKIN_PREFIX = '7AMRUN-CHECKIN:'
+export const checkinPayload = (code: string) => CHECKIN_PREFIX + code
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** The code from a scanned QR, or null when it isn't a 7AM check-in code. */
+export function parseCheckin(text: string): string | null {
+  const t = text.trim()
+  const code = t.startsWith(CHECKIN_PREFIX) ? t.slice(CHECKIN_PREFIX.length) : t
+  return UUID.test(code) ? code.toLowerCase() : null
+}
+
+/** Check-in is for paid runs only, once an admin has verified the payment (free runs have no QR). */
+export const canCheckIn = (status: Status) => status === 'verified'
+
+export type CheckInResult =
+  | { kind: 'ok' | 'already'; id: string; name: string; km: number; warmup: boolean; at: string }
+  | { kind: 'not-confirmed'; name: string; status: Status }
+  | { kind: 'other-run'; name: string; run: string }
+  | { kind: 'unknown' | 'error' }
+
+/**
+ * Admin, at the run: marks the runner whose QR was scanned as present. Only for this run, and
+ * only once their payment is verified; scanning twice answers "already" with the first time.
+ */
+export async function checkInByCode(eventId: string, code: string, adminId: string): Promise<CheckInResult> {
+  const { data: r, error } = await supabase
+    .from('registrations')
+    .select('id, event_id, full_name, distance_km, warmup, status, attended_at, events(title)')
+    .eq('checkin_token', code)
+    .maybeSingle()
+  if (error) return { kind: 'error' }
+  if (!r) return { kind: 'unknown' }
+  const ev = (Array.isArray(r.events) ? r.events[0] : r.events) as { title: string } | null
+  const name = r.full_name as string
+  if (r.event_id !== eventId) return { kind: 'other-run', name, run: ev?.title ?? 'another run' }
+  if (!canCheckIn(r.status as Status)) return { kind: 'not-confirmed', name, status: r.status as Status }
+  const base = { id: r.id as string, name, km: r.distance_km as number, warmup: r.warmup === true }
+  if (r.attended_at) return { kind: 'already', ...base, at: r.attended_at as string }
+  // Only stamps a row that isn't stamped yet, so two admins scanning at once can't overwrite the time.
+  const { data: done, error: updError } = await supabase
+    .from('registrations')
+    .update({ attended_at: new Date().toISOString(), attended_by: adminId })
+    .eq('id', r.id)
+    .is('attended_at', null)
+    .select('attended_at')
+  if (updError) return { kind: 'error' }
+  if (!done?.length) {
+    const { data: again } = await supabase.from('registrations').select('attended_at').eq('id', r.id).maybeSingle()
+    return { kind: 'already', ...base, at: (again?.attended_at as string | undefined) ?? new Date().toISOString() }
+  }
+  return { kind: 'ok', ...base, at: done[0].attended_at as string }
+}
+
+/** Admin, by hand from the list (say a runner's phone died): marks present, or undoes it. */
+export async function setAttendance(id: string, present: boolean, adminId: string) {
+  const { error } = await supabase
+    .from('registrations')
+    .update(present ? { attended_at: new Date().toISOString(), attended_by: adminId } : { attended_at: null, attended_by: null })
     .eq('id', id)
   return !error
 }

@@ -493,6 +493,8 @@ function RegisteredRunCard({ e, entry, firstName }: { e: EventSummary; entry: My
           countdown={countdown.label}
           notch="bg-page"
           showHome={false}
+          checkinCode={entry.checkinCode}
+          attendedAt={entry.attendedAt}
         />
       </div>
     </Reveal>

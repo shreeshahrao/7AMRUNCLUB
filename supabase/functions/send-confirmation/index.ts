@@ -2,10 +2,12 @@
 // Called only by the confirmation-queue cron job (migration 20261206140000) with the shared
 // x-hook-secret; each call claims and emails exactly one queued runner, so emails go out one at a
 // time, at least 5 seconds apart. Sends over Gmail SMTP on port 465 (Edge Functions block 25 and
-// 587). Secrets: GMAIL_USER, GMAIL_APP_PASSWORD.
+// 587). Secrets: GMAIL_USER, GMAIL_APP_PASSWORD. The email carries the runner's check-in QR
+// (migration 20261209160000) as an inline image, the same code as on their race pass.
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import nodemailer from 'npm:nodemailer@6'
+import QRCode from 'npm:qrcode@1'
 
 const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 const GMAIL_USER = Deno.env.get('GMAIL_USER') ?? '7amrunclubmangalore@gmail.com'
@@ -58,13 +60,14 @@ Deno.serve(async (req) => {
       .eq('id', id)
 
   try {
-    const [{ data: ev }, { data: profile }] = await Promise.all([
+    const [{ data: ev }, { data: profile }, { data: checkin }] = await Promise.all([
       supabase
         .from('events')
         .select('title, event_date, start_time, meeting_point, map_url')
         .eq('id', reg.event_id)
         .single(),
       supabase.from('profiles').select('email').eq('id', reg.user_id).maybeSingle(),
+      supabase.from('registrations').select('checkin_token').eq('id', id).maybeSingle(),
     ])
     let to = profile?.email as string | null | undefined
     if (!to) to = (await supabase.auth.admin.getUserById(reg.user_id)).data.user?.email
@@ -77,6 +80,21 @@ Deno.serve(async (req) => {
     const place = esc(ev.meeting_point ?? '')
     const map =
       ev.map_url?.trim() || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ev.meeting_point ?? '')}`
+
+    // Gmail drops data: images, so the QR goes as an attachment the HTML points at (cid:).
+    // Same text as the race pass QR: the prefix, then the code.
+    const token = checkin?.checkin_token as string | undefined
+    const qrPng = token
+      ? await QRCode.toBuffer(`7AMRUN-CHECKIN:${token}`, { type: 'png', width: 480, margin: 2, errorCorrectionLevel: 'M' })
+      : null
+    const qrBlock = qrPng
+      ? `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:0 0 20px;border:1px solid #ededed;border-radius:10px"><tr><td align="center" style="padding:20px">
+<p style="margin:0 0 4px;color:#8a8a8a;font-size:12px;letter-spacing:2px;text-transform:uppercase">Check-in QR</p>
+<p style="margin:0 0 14px;color:#2b2b2b;font-size:15px">Show this at the start line to mark your attendance.</p>
+<img src="cid:checkin-qr" width="220" height="220" alt="Your check-in QR code" style="display:block;width:220px;height:220px">
+<p style="margin:14px 0 0;color:#8a8a8a;font-size:12px">It's also on your race pass at 7amrunclub.sketchxflow.com.</p>
+</td></tr></table>`
+      : ''
 
     const row = (label: string, value: string) =>
       `<tr><td style="padding:6px 0;color:#8a8a8a;font-size:13px;width:110px">${label}</td><td style="padding:6px 0;color:#2b2b2b;font-size:15px">${value}</td></tr>`
@@ -96,13 +114,14 @@ ${row('Start', time)}
 ${row('Distance', `${reg.distance_km} km`)}
 ${place ? row('Meet at', `${place}<br><a href="${esc(map)}" style="color:#555555;font-size:13px">Open in Google Maps ↗</a>`) : ''}
 </table>
-<p style="margin:0 0 4px;color:#2b2b2b;font-size:15px">See you at the start line by 7.</p>
+${qrBlock}
+<p style="margin:0 0 4px;color:#2b2b2b;font-size:15px">See you at the start line at ${time}.</p>
 <p style="margin:0;color:#8a8a8a;font-size:13px">— Team 7AM Run Club</p>
 </td></tr></table>
 <p style="color:#8a8a8a;font-size:12px;margin:16px 0 0">Instagram: <a href="https://www.instagram.com/7amrunclub/" style="color:#8a8a8a">@7amrunclub</a></p>
 </td></tr></table></body></html>`
 
-    const text = `You're in, ${reg.full_name}!\n\nYour payment is verified and your spot for ${ev.title} is confirmed.\n\nDate: ${date}\nStart: ${time}\nDistance: ${reg.distance_km} km${ev.meeting_point ? `\nMeet at: ${ev.meeting_point}\nMap: ${map}` : ''}\n\nSee you at the start line by 7.\n— Team 7AM Run Club`
+    const text = `You're in, ${reg.full_name}!\n\nYour payment is verified and your spot for ${ev.title} is confirmed.\n\nDate: ${date}\nStart: ${time}\nDistance: ${reg.distance_km} km${ev.meeting_point ? `\nMeet at: ${ev.meeting_point}\nMap: ${map}` : ''}\n\nShow your check-in QR (attached, and on your race pass at 7amrunclub.sketchxflow.com) at the start line.\n\nSee you at the start line at ${time}.\n— Team 7AM Run Club`
 
     await transport.sendMail({
       from: `"7AM Run Club" <${GMAIL_USER}>`,
@@ -110,6 +129,7 @@ ${place ? row('Meet at', `${place}<br><a href="${esc(map)}" style="color:#555555
       subject: `You're confirmed — ${ev.title} · ${date}`,
       text,
       html,
+      attachments: qrPng ? [{ filename: 'check-in-qr.png', content: qrPng, contentType: 'image/png', cid: 'checkin-qr' }] : [],
     })
     return json(200, { sent: true })
   } catch (e) {
