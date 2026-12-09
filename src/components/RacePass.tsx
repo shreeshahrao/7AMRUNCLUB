@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { formatDay, kmLabel, mapLink, type EventSummary, type Status } from '../data/site'
 import { useImageRatio } from '../lib/hooks'
@@ -51,29 +51,28 @@ export function WholeCover({
 }) {
   return (
     <div style={{ '--cover-ratio': useImageRatio(src) } as CSSProperties} className={cx('relative overflow-hidden bg-night', className)}>
-      <img src={src} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-2xl" />
-      <img src={src} alt={alt} className={cx('absolute inset-0 h-full w-full object-contain', imgClassName)} />
+      <img src={src} alt="" aria-hidden="true" draggable={false} className="absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-2xl" />
+      <img src={src} alt={alt} draggable={false} className={cx('absolute inset-0 h-full w-full object-contain', imgClassName)} />
     </div>
   )
 }
 
-const arrowCls =
-  'absolute top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-night/60 text-chalk backdrop-blur-sm transition-colors hover:bg-night/85 focus-visible:outline-2 focus-visible:outline-chalk'
-
 /**
- * The cover, then any more images the admin added, as a swipeable carousel. Each image is shown
- * whole (WholeCover). With only a cover it is just the cover: no arrows or dots.
+ * The cover, then any more images the admin added, as a carousel: swipe on phones, drag with the
+ * mouse on computers, the dots, or the arrow keys. No arrow buttons: they sat over the posters'
+ * text. Each image is shown whole (WholeCover). With only a cover it is just the cover, no dots.
  */
 export function EventCarousel({ event, className }: { event: EventSummary; className?: string }) {
   const images = [event.cover, ...(event.gallery ?? [])]
   const [at, setAt] = useState(0)
-  const [touchX, setTouchX] = useState<number | null>(null)
+  const startX = useRef<number | null>(null) // where a swipe / drag began (a ref: read on release, no re-render)
   const n = images.length
   const i = Math.min(at, n - 1) // the admin may have removed images since
   // The frame follows the image on show, so a 9:16 or 3:4 poster isn't boxed into a landscape one.
   const ratio = useImageRatio(images[i])
   if (n === 1) return <WholeCover src={event.cover} alt={`Cover for ${event.title}`} className={className} />
-  const go = (d: number) => setAt((i + d + n) % n)
+  // from the latest position, so quick swipes in a row each count
+  const go = (d: number) => setAt((a) => (Math.min(a, n - 1) + d + n) % n)
   return (
     <div
       role="region"
@@ -84,15 +83,20 @@ export function EventCarousel({ event, className }: { event: EventSummary; class
         if (e.key === 'ArrowLeft') go(-1)
         if (e.key === 'ArrowRight') go(1)
       }}
-      onTouchStart={(e) => setTouchX(e.touches[0].clientX)}
-      onTouchEnd={(e) => {
-        if (touchX === null) return
-        const dx = e.changedTouches[0].clientX - touchX
+      // One handler for finger and mouse. touch-action: pan-y (below) leaves up/down to the page,
+      // so scrolling past the card still works and only sideways moves count as a swipe.
+      onPointerDown={(e) => (startX.current = e.clientX)}
+      onPointerUp={(e) => {
+        if (startX.current === null) return
+        const dx = e.clientX - startX.current
+        startX.current = null
         if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1)
-        setTouchX(null)
       }}
-      style={{ '--cover-ratio': ratio } as CSSProperties}
-      className={cx('relative overflow-hidden bg-night outline-none', className)}
+      onPointerCancel={() => (startX.current = null)}
+      onPointerLeave={() => (startX.current = null)}
+      onDragStart={(e) => e.preventDefault()}
+      style={{ '--cover-ratio': ratio, touchAction: 'pan-y' } as CSSProperties}
+      className={cx('relative cursor-grab select-none overflow-hidden bg-night outline-none active:cursor-grabbing', className)}
     >
       {images.map((src, k) => (
         <div
@@ -103,16 +107,6 @@ export function EventCarousel({ event, className }: { event: EventSummary; class
           <WholeCover src={src} alt={k === 0 ? `Cover for ${event.title}` : `${event.title}, image ${k + 1} of ${n}`} className="h-full w-full" />
         </div>
       ))}
-      <button type="button" aria-label="Previous image" onClick={() => go(-1)} className={cx(arrowCls, 'left-3')}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
-      <button type="button" aria-label="Next image" onClick={() => go(1)} className={cx(arrowCls, 'right-3')}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
       <div className="absolute inset-x-0 bottom-3 z-10 flex justify-center gap-1.5">
         {images.map((src, k) => (
           <button
