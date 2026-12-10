@@ -11,11 +11,11 @@ function today() {
 export const publicMediaUrl = (path: string) => supabase.storage.from('public-media').getPublicUrl(path).data.publicUrl
 
 /**
- * A run counts as over an hour after its start time: it leaves Home's and Register's lists then,
- * and moves to the runner's Profile → Past events. The hour keeps the race pass (and its
- * check-in QR) up while runners are still arriving at the start line.
+ * A run counts as over half an hour after its start time (a 7:00 run is gone by 7:30): it
+ * leaves Home's and Register's lists then, and moves to the runner's Profile → Past events.
+ * The half hour keeps the race pass (and its check-in QR) up for runners still arriving.
  */
-export const RUN_OVER_AFTER_MS = 60 * 60_000
+export const RUN_OVER_AFTER_MS = 30 * 60_000
 export const runIsOver = (date: string, startTime: string, now = Date.now()) =>
   new Date(`${date}T${startTime.slice(0, 5)}:00`).getTime() + RUN_OVER_AFTER_MS <= now
 

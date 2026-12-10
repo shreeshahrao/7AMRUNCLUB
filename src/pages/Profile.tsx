@@ -68,7 +68,7 @@ export default function Profile() {
   const { ref: statsRef, inView } = useInView<HTMLDivElement>()
   const registrations = useMyRegistrations(session?.uid) // undefined while loading
   const { extras, reload } = useProfileExtras(session?.uid)
-  // Finished runs (an hour past their start) go to Past events; the rest stay in My registrations.
+  // Finished runs (half an hour past their start) go to Past events; the rest stay in My registrations.
   const past = (registrations ?? []).filter((r) => runIsOver(r.date, r.startTime))
   const pastIds = past.map((r) => r.eventId).join(',')
   const [attendanceTaken, setAttendanceTaken] = useState<Set<string>>(new Set())
