@@ -9,6 +9,7 @@ import { ButtonLink, Chip, PhotoVeil, Reveal, SectionHeader, cx } from '../compo
 import {
   distancesLabel,
   formatDay,
+  inOrder,
   mapLink,
   formatLongDate,
   instagramUrl,
@@ -269,7 +270,7 @@ function PreviousEventCard({ event, index }: { event: EventSummary; index: numbe
       <p className="mt-6 text-xs font-normal uppercase tracking-[0.2em] text-faint">{formatLongDate(event.date)}</p>
       <h3 className="mt-2 text-2xl font-normal">{event.title}</h3>
       <div className="mt-3 flex items-center gap-2">
-        {event.distances.map((d) => (
+        {inOrder(event.distances).map((d) => (
           <Chip key={d}>{d} KM</Chip>
         ))}
         <span className="ml-1 text-sm text-faint">

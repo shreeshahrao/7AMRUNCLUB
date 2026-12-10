@@ -11,14 +11,17 @@ import { AdminNav, Footer } from '../../components/SiteChrome'
 import { FormBanner, TextField } from '../../components/forms'
 import { Button, PageHeaderBand, cx } from '../../components/ui'
 import {
+  DISTANCES,
   WARMUP_MAX_KM,
   WARMUP_MIN_KM,
   distancesLabel,
+  inOrder,
   formatDateTime,
   formatLongDate,
   formatPhone,
   kmLabel,
   payment,
+  type Distance,
   type Status,
 } from '../../data/site'
 import { publicMediaUrl, runIsOver } from '../../lib/events'
@@ -449,8 +452,7 @@ const blankEvent = () => ({
   time: '07:00',
   place: '',
   map: '',
-  five: true,
-  three: true,
+  dist: [5, 3] as Distance[], // 15 / 10 KM ticked on long-run days
   warmup: false,
   warmupKm: '2', // the box's starting value once Warm-up run is ticked
   fee: '',
@@ -509,7 +511,7 @@ function EventTab() {
     date: { missing: !f.date, name: 'date', hint: 'Choose the date' },
     place: { missing: !f.place.trim(), name: 'meeting point', hint: 'Enter where runners meet' },
     fee: { missing: !feeOk, name: 'fee', hint: 'Enter the fee (0 for a free run)' },
-    distance: { missing: !f.five && !f.three && !f.warmup, name: 'a distance (5 KM, 3 KM or a warm-up run)', hint: 'Pick at least one distance' },
+    distance: { missing: !f.dist.length && !f.warmup, name: 'a distance (15, 10, 5 or 3 KM, or a warm-up run)', hint: 'Pick at least one distance' },
     // A whole number of km within the database's check (migration 20261209120000).
     warmup: {
       missing: f.warmup && !(/^\d{1,2}$/.test(f.warmupKm) && +f.warmupKm >= WARMUP_MIN_KM && +f.warmupKm <= WARMUP_MAX_KM),
@@ -554,8 +556,7 @@ function EventTab() {
       time: ev.startTime,
       place: ev.meetingPoint,
       map: ev.mapUrl ?? '',
-      five: ev.distances.includes(5),
-      three: ev.distances.includes(3),
+      dist: inOrder(ev.distances),
       warmup: ev.warmupKm !== null,
       warmupKm: String(ev.warmupKm ?? 2),
       fee: String(ev.feeInr),
@@ -628,7 +629,7 @@ function EventTab() {
         start_time: f.time || '07:00',
         meeting_point: f.place.trim(),
         map_url: f.map.trim() || null,
-        distances: [...(f.five ? [5] : []), ...(f.three ? [3] : [])],
+        distances: inOrder(f.dist),
         // Only sent when there's a warm-up to save or remove, so runs without one still save on a
         // database that hasn't had the warm-up migration yet.
         ...(f.warmup || events?.find((ev) => ev.id === eventId)?.warmupKm
@@ -732,32 +733,28 @@ function EventTab() {
             </div>
             <TextField label="Map link (optional)" type="url" placeholder="https://maps.google.com/…" value={f.map} onChange={set('map')} />
             <div>
-              <div className="grid grid-cols-3 gap-4">
-                {(['five', 'three'] as const).map((k) => (
+              {/* Distances: 5 / 3 KM on usual days, 10 / 15 KM for long runs. */}
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                {DISTANCES.map((d) => (
                   <label
-                    key={k}
+                    key={d}
                     className={cx(
                       'flex h-14 cursor-pointer items-center gap-3 rounded-lg bg-band px-5 text-[15px]',
                       bad('distance') && 'ring-2 ring-[#dc2626]',
                     )}
                   >
-                    <input type="checkbox" checked={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.checked })} className="h-4 w-4 accent-ink" />
-                    {k === 'five' ? '5 KM' : '3 KM'}
+                    <input
+                      type="checkbox"
+                      checked={f.dist.includes(d)}
+                      onChange={(e) => setF({ ...f, dist: e.target.checked ? inOrder([...f.dist, d]) : f.dist.filter((x) => x !== d) })}
+                      className="h-4 w-4 accent-ink"
+                    />
+                    {d} KM
                   </label>
                 ))}
-                <TextField
-                  label=""
-                  aria-label="Fee in rupees"
-                  inputMode="numeric"
-                  placeholder="Fee ₹"
-                  value={f.fee ? `₹${f.fee}` : ''}
-                  // Digits only, so "₹129", "129.00" or "129 " all become 129.
-                  onChange={(e) => setF({ ...f, fee: e.target.value.replace(/\.\d*$/, '').replace(/\D/g, '').slice(0, 6) })}
-                  className={cx('[&>label]:hidden', bad('fee') && redRing)}
-                />
               </div>
-              {/* Warm-up run: a third choice for runners (next to 5 KM / 3 KM), its km set here. */}
-              <div className="mt-4 grid grid-cols-3 gap-4">
+              {/* Warm-up run: one more choice for runners, its km set here; then the fee. */}
+              <div className="mt-4 grid grid-cols-3 gap-4 sm:grid-cols-4">
                 <label
                   className={cx(
                     'col-span-2 flex h-14 cursor-pointer items-center gap-3 rounded-lg bg-band px-5 text-[15px]',
@@ -777,6 +774,16 @@ function EventTab() {
                   // Whole km only: "2 km" or "2.5" become 2.
                   onChange={(e) => setF({ ...f, warmupKm: e.target.value.replace(/\.\d*/, '').replace(/\D/g, '').slice(0, 2) })}
                   className={cx('[&>label]:hidden', f.warmup ? '' : 'opacity-50', bad('warmup') && redRing)}
+                />
+                <TextField
+                  label=""
+                  aria-label="Fee in rupees"
+                  inputMode="numeric"
+                  placeholder="Fee ₹"
+                  value={f.fee ? `₹${f.fee}` : ''}
+                  // Digits only, so "₹129", "129.00" or "129 " all become 129.
+                  onChange={(e) => setF({ ...f, fee: e.target.value.replace(/\.\d*$/, '').replace(/\D/g, '').slice(0, 6) })}
+                  className={cx('col-span-3 [&>label]:hidden sm:col-span-1', bad('fee') && redRing)}
                 />
               </div>
               <Hint k="distance" />
@@ -1152,12 +1159,15 @@ function ProofViewer({
 
 const firstRunOf = (r: AdminRegistrant): FirstRun => (r.ranBefore === null ? 'unknown' : r.ranBefore ? 'returning' : 'first')
 
+// Stat cards across on wide screens, by how many there are (whole class names so Tailwind keeps them).
+const STAT_COLS: Record<number, string> = { 3: 'md:grid-cols-3', 4: 'md:grid-cols-4', 5: 'md:grid-cols-5', 6: 'md:grid-cols-6', 7: 'md:grid-cols-4 lg:grid-cols-7', 8: 'md:grid-cols-4 lg:grid-cols-8' }
+
 function RegistrationsTab() {
   const [events, setEvents] = useState<AdminEventOption[] | undefined>(undefined)
   const [eventId, setEventId] = useState<string>('')
   const [rows, setRows] = useState<AdminRegistrant[] | undefined>(undefined)
   const [loadError, setLoadError] = useState('')
-  const [filter, setFilter] = useState<'all' | 5 | 3 | 'warmup' | Status | 'present' | 'absent'>('all')
+  const [filter, setFilter] = useState<'all' | Distance | 'warmup' | Status | 'present' | 'absent'>('all')
   const adminId = useSession()?.uid ?? ''
   const [scanning, setScanning] = useState(false)
   const [sharing, setSharing] = useState(false)
@@ -1230,17 +1240,26 @@ function RegistrationsTab() {
       ),
     [all, filter, rf, q],
   )
+  // The distances this run offers (or that someone registered for), longest first: 5 / 3 KM on
+  // usual days, 10 / 15 KM on long-run days.
+  const offered = DISTANCES.filter((d) => event?.distances.includes(d) || all.some((r) => !r.warmup && r.km === d))
   const counts = {
     registered: all.filter((r) => r.status !== 'rejected').length,
-    // A warm-up counts only as a warm-up, even when its km is 3 or 5.
-    five: all.filter((r) => !r.warmup && r.km === 5 && r.status !== 'rejected').length,
-    three: all.filter((r) => !r.warmup && r.km === 3 && r.status !== 'rejected').length,
+    // A warm-up counts only as a warm-up, even when its km matches one of the distances.
+    byKm: Object.fromEntries(offered.map((d) => [d, all.filter((r) => !r.warmup && r.km === d && r.status !== 'rejected').length])) as Record<number, number>,
     warmup: all.filter((r) => r.warmup && r.status !== 'rejected').length,
     pending: all.filter((r) => r.status === 'pending').length,
     // At a paid run: verified runners, and how many of them have been checked in.
     confirmed: all.filter((r) => canCheckIn(r.status)).length,
     present: all.filter((r) => r.attendedAt).length,
   }
+  const stats: [string, number | string][] = [
+    ['Registered', counts.registered],
+    ...offered.map((d): [string, number] => [`${d} KM`, counts.byKm[d]]),
+    ...(hasWarmup ? [[`Warm-up${event?.warmupKm ? ` · ${event.warmupKm} KM` : ''}`, counts.warmup] as [string, number]] : []),
+    ['Pending payment', counts.pending],
+    ...(free ? [] : [['Checked in', `${counts.present} / ${counts.confirmed}`] as [string, string]]),
+  ]
   const markPresent = async (id: string, present: boolean) => {
     const before = rows?.find((r) => r.id === id)?.attendedAt ?? null
     const apply = (at: string | null) => setRows((rs) => rs?.map((r) => (r.id === id ? { ...r, attendedAt: at } : r)))
@@ -1282,8 +1301,7 @@ function RegistrationsTab() {
 
   const filters: { key: typeof filter; label: string }[] = [
     { key: 'all', label: 'All' },
-    { key: 5, label: '5 KM' },
-    { key: 3, label: '3 KM' },
+    ...offered.map((d) => ({ key: d, label: `${d} KM` })),
     ...(hasWarmup ? [{ key: 'warmup' as const, label: 'Warm-up' }] : []),
     { key: 'pending', label: 'Pending' },
     { key: 'verified', label: 'Verified' },
@@ -1347,15 +1365,8 @@ function RegistrationsTab() {
         </div>
       </div>
 
-      <div className={cx('mt-8 grid grid-cols-2 gap-3 md:gap-6', ['md:grid-cols-4', 'md:grid-cols-5', 'md:grid-cols-6'][Number(hasWarmup) + Number(!free)])}>
-        {[
-          ['Registered', counts.registered],
-          ['5 KM', counts.five],
-          ['3 KM', counts.three],
-          ...(hasWarmup ? [[`Warm-up${event?.warmupKm ? ` · ${event.warmupKm} KM` : ''}`, counts.warmup]] : []),
-          ['Pending payment', counts.pending],
-          ...(free ? [] : [['Checked in', `${counts.present} / ${counts.confirmed}`]]),
-        ].map(([label, n]) => (
+      <div className={cx('mt-8 grid grid-cols-2 gap-3 md:gap-6', STAT_COLS[Math.min(stats.length, 8)])}>
+        {stats.map(([label, n]) => (
           <div key={label} className="rounded-xl border border-line p-5">
             <p className="font-display text-[40px] font-semibold leading-none">{n}</p>
             <p className="mt-2 text-xs uppercase tracking-[0.15em] text-faint">{label}</p>

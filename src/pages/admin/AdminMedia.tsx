@@ -5,7 +5,7 @@ import { CROPS, CropDialog } from '../../components/CropDialog'
 import { AdminNav, Footer } from '../../components/SiteChrome'
 import { FormBanner, TextField } from '../../components/forms'
 import { Button, PageHeaderBand, cx } from '../../components/ui'
-import { formatLongDate, type Distance } from '../../data/site'
+import { DISTANCES, formatLongDate, inOrder, type Distance } from '../../data/site'
 import {
   SLOTS,
   addSitePhoto,
@@ -475,7 +475,7 @@ function SlotManager({ slot }: { slot: Slot }) {
 // ---------------------------------------------------------------------------
 // Previous events (Home → "Previous Events")
 
-const blankForm = (batch: number) => ({ batch: String(batch), title: '', date: '', five: true, three: true, runners: '' })
+const blankForm = (batch: number) => ({ batch: String(batch), title: '', date: '', dist: [5, 3] as Distance[], runners: '' })
 
 function EventEditor({
   existing,
@@ -494,8 +494,7 @@ function EventEditor({
           batch: String(existing.batch),
           title: existing.title,
           date: existing.date,
-          five: existing.distances.includes(5),
-          three: existing.distances.includes(3),
+          dist: inOrder(existing.distances),
           runners: String(existing.runners),
         }
       : blankForm(nextBatch),
@@ -509,13 +508,13 @@ function EventEditor({
   async function save() {
     const batch = Number(f.batch)
     const runners = Number(f.runners || 0)
-    if (!f.title.trim() || !f.date || !(batch > 0) || (!f.five && !f.three) || !(runners >= 0) || !cover) {
+    if (!f.title.trim() || !f.date || !(batch > 0) || !f.dist.length || !(runners >= 0) || !cover) {
       return setError('Fill in run number, title, date, at least one distance and a cover photo.')
     }
     setBusy(true)
     setError('')
     try {
-      const distances = [...(f.five ? [5] : []), ...(f.three ? [3] : [])] as Distance[]
+      const distances = inOrder(f.dist)
       onSaved(await savePreviousEvent(existing, { batch, title: f.title, date: f.date, distances, runners }, cover.file ?? null))
     } catch (err) {
       setError(errorText(err))
@@ -569,11 +568,17 @@ function EventEditor({
         <TextField className="col-span-3 md:col-span-2" label="Runners" inputMode="numeric" value={f.runners} onChange={(e) => setF({ ...f, runners: e.target.value.replace(/\D/g, '') })} />
         <div className="col-span-6 md:col-span-2">
           <p className="mb-2 text-sm">Distances</p>
-          <div className="flex h-14 items-center gap-4">
-            {(['five', 'three'] as const).map((k) => (
-              <label key={k} className="flex cursor-pointer items-center gap-2 text-sm">
-                <input type="checkbox" checked={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.checked })} className="h-4 w-4 accent-ink" />
-                {k === 'five' ? '5 KM' : '3 KM'}
+          {/* 15 / 10 KM for long-run days, 5 / 3 KM otherwise; wraps when the column is narrow. */}
+          <div className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2">
+            {DISTANCES.map((d) => (
+              <label key={d} className="flex cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={f.dist.includes(d)}
+                  onChange={(e) => setF({ ...f, dist: e.target.checked ? inOrder([...f.dist, d]) : f.dist.filter((x) => x !== d) })}
+                  className="h-4 w-4 accent-ink"
+                />
+                {d} KM
               </label>
             ))}
           </div>

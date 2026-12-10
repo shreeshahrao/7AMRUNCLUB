@@ -3,9 +3,14 @@
 
 const img = (file: string) => `/images/${file}`
 
-export type Distance = 3 | 5
+export type Distance = 3 | 5 | 10 | 15
+/** Every distance a run can offer, longest first (the order they're listed everywhere). 10 and 15 KM
+ *  are for long-run days (migration 20261211090000). */
+export const DISTANCES: Distance[] = [15, 10, 5, 3]
+/** A run's distances in that order, whatever order they were saved in. */
+export const inOrder = (ds: readonly number[]) => DISTANCES.filter((d) => ds.includes(d))
 
-/** What a runner signs up for: 5 KM, 3 KM, or the run's warm-up (its km set by the admin). */
+/** What a runner signs up for: one of the run's distances, or its warm-up (its km set by the admin). */
 export type Choice = Distance | 'warmup'
 
 export const WARMUP_MIN_KM = 1
@@ -14,9 +19,9 @@ export const WARMUP_MAX_KM = 10 // matches the check in migration 20261209120000
 /** "5 KM", or "2 KM Warm-up" for a warm-up registration. */
 export const kmLabel = (km: number, warmup = false) => `${km} KM${warmup ? ' Warm-up' : ''}`
 
-/** Everything a run offers, in order: "5 KM · 3 KM · 2 KM Warm-up". */
+/** Everything a run offers, longest first: "10 KM · 5 KM · 3 KM · 2 KM Warm-up". */
 export const distancesLabel = (e: Pick<EventSummary, 'distances' | 'warmupKm'>) =>
-  [...e.distances.map((d) => kmLabel(d)), ...(e.warmupKm ? [kmLabel(e.warmupKm, true)] : [])].join(' · ')
+  [...inOrder(e.distances).map((d) => kmLabel(d)), ...(e.warmupKm ? [kmLabel(e.warmupKm, true)] : [])].join(' · ')
 
 export interface EventSummary {
   /** Database id; only on runs loaded from Supabase (the sample runs below have none). */

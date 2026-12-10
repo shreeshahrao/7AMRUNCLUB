@@ -16,6 +16,7 @@ import {
   whatsappCommunityUrl,
   taglineParts,
   kmLabel,
+  inOrder,
   type Choice,
   type EventSummary,
 } from '../data/site'
@@ -276,8 +277,8 @@ function RegistrationForm({ event, runs }: { event: EventSummary; runs: EventSum
   })
   const [name, setName] = useState(draft.name ?? session?.name ?? '')
   const [phone, setPhone] = useState(draft.phone ?? session?.phone ?? '')
-  // What this run offers: 5 KM / 3 KM, plus the warm-up when the admin added one.
-  const choices: Choice[] = [...event.distances, ...(event.warmupKm ? (['warmup'] as const) : [])]
+  // What this run offers, longest first (any of 15 / 10 / 5 / 3 KM), plus the warm-up when the admin added one.
+  const choices: Choice[] = [...inOrder(event.distances), ...(event.warmupKm ? (['warmup'] as const) : [])]
   const [distance, setDistance] = useState<Choice | null>(
     draft.distance && choices.includes(draft.distance) ? draft.distance : choices.length === 1 ? choices[0] : null,
   )
