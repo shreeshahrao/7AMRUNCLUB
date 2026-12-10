@@ -158,6 +158,8 @@ export interface AdminRegistrant {
   status: Status
   /** When they were marked present at the run (scanned or by hand); null if not yet. */
   attendedAt: string | null
+  /** They were sent the "You're confirmed" email (rejecting or deleting them now emails them too). */
+  confirmationSent: boolean
 }
 
 const SIGNED_FOR = 60 * 60 // seconds
@@ -430,7 +432,11 @@ export async function deleteEvent(ev: AdminEventOption): Promise<{ ok: true } | 
   if (readErr) return { ok: false, error: readErr.message }
 
   if (regs.length) {
-    const { error } = await supabase.from('registrations').delete().eq('event_id', ev.id)
+    // Through the RPC so runners aren't emailed one by one that their registration was cancelled
+    // (migration 20261210120000); a plain delete before that migration has run.
+    const rpc = await supabase.rpc('admin_delete_run_registrations', { p_event: ev.id })
+    const missing = rpc.error && (rpc.error.code === 'PGRST202' || rpc.error.code === '42883')
+    const { error } = missing ? await supabase.from('registrations').delete().eq('event_id', ev.id) : rpc
     if (error) return { ok: false, error: error.message }
   }
   const { error } = await supabase.from('events').delete().eq('id', ev.id) // invites go with it (on delete cascade)
@@ -512,6 +518,7 @@ export async function fetchRegistrants(eventId: string): Promise<AdminRegistrant
     at: r.created_at,
     status: r.status as Status,
     attendedAt: (r.attended_at as string | null | undefined) ?? null,
+    confirmationSent: !!r.confirmation_sent_at,
   }))
 }
 

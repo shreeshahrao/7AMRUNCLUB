@@ -19,7 +19,7 @@ import {
   payment,
   type Status,
 } from '../../data/site'
-import { publicMediaUrl } from '../../lib/events'
+import { publicMediaUrl, runIsOver } from '../../lib/events'
 import { loadImageRatio, useImageRatio } from '../../lib/hooks'
 import {
   createInvite,
@@ -1025,6 +1025,7 @@ function RunnerAvatar({ name, src, size = 40 }: { name: string; src: string | nu
 function ProofViewer({
   reg,
   feeInr,
+  runOver,
   onClose,
   onSet,
   onReset,
@@ -1032,6 +1033,8 @@ function ProofViewer({
 }: {
   reg: AdminRegistrant
   feeInr: number
+  /** The run is over: deleting is cleanup and emails nobody. */
+  runOver: boolean
   onClose: () => void
   onSet: (s: Status) => void
   /** Deletes the registration so the runner can register again; resolves false if it failed. */
@@ -1080,6 +1083,12 @@ function ProofViewer({
               <p className="mt-1 text-sm text-muted">
                 It's removed along with the payment screenshot, so {firstName} can register for this run again.
               </p>
+              {/* The database emails a runner who'd been confirmed (migration 20261210120000). */}
+              {reg.confirmationSent && reg.status !== 'rejected' && !runOver && (
+                <p className="mt-2 text-sm text-ink">
+                  {firstName} was sent a confirmation email, so they'll also get a short email saying their registration was cancelled.
+                </p>
+              )}
               {resetError && <p role="alert" className="mt-2 text-sm text-[#dc2626]">! {resetError}</p>}
               <div className="mt-4 flex flex-wrap gap-3">
                 <Button
@@ -1486,6 +1495,7 @@ function RegistrationsTab() {
           startConfirming={askReset}
           reg={viewing}
           feeInr={event?.feeInr ?? 0}
+          runOver={!!event && runIsOver(event.date, event.startTime)}
           onClose={() => setViewing(null)}
           onSet={(s) => setStatus(viewing.id, s)}
           onReset={async () => {

@@ -4,6 +4,8 @@
 // time, at least 5 seconds apart. Sends over Gmail SMTP on port 465 (Edge Functions block 25 and
 // 587). Secrets: GMAIL_USER, GMAIL_APP_PASSWORD. The email carries the runner's check-in QR
 // (migration 20261209160000) as an inline image, the same code as on their race pass.
+// It also sends the "your registration was cancelled" reply (migration 20261210120000) when a
+// runner who got this email is later rejected or deleted, from the same queue.
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import nodemailer from 'npm:nodemailer@6'
@@ -49,7 +51,7 @@ Deno.serve(async (req) => {
   const { data: claimed, error: claimError } = await supabase.rpc('claim_next_confirmation')
   if (claimError) return json(500, { error: 'claim failed' })
   const reg = (claimed as { id: string; user_id: string; full_name: string; distance_km: number; event_id: string }[] | null)?.[0]
-  if (!reg) return json(200, { skipped: true })
+  if (!reg) return sendNextNotice() // no confirmation waiting: a cancellation, if one is
   const id = reg.id
 
   // On failure: un-stamp it and wait 10 minutes before the next try (the queue stops after 5 tries).
@@ -123,14 +125,17 @@ ${qrBlock}
 
     const text = `You're in, ${reg.full_name}!\n\nYour payment is verified and your spot for ${ev.title} is confirmed.\n\nDate: ${date}\nStart: ${time}\nDistance: ${reg.distance_km} km${ev.meeting_point ? `\nMeet at: ${ev.meeting_point}\nMap: ${map}` : ''}${qrPng ? '\n\nShow your check-in QR (attached, and on your race pass at 7amrunclub.sketchxflow.com) at the start line.' : ''}\n\nSee you at the start line at ${time}.\n— Team 7AM Run Club`
 
-    await transport.sendMail({
+    const subject = `You're confirmed — ${ev.title} · ${date}`
+    const info = await transport.sendMail({
       from: `"7AM Run Club" <${GMAIL_USER}>`,
       to,
-      subject: `You're confirmed — ${ev.title} · ${date}`,
+      subject,
       text,
       html,
       attachments: qrPng ? [{ filename: 'check-in-qr.png', content: qrPng, contentType: 'image/png', cid: 'checkin-qr' }] : [],
     })
+    // Kept so a later cancellation can reply in this thread (fails quietly before the migration).
+    await supabase.from('registrations').update({ confirmation_message_id: info.messageId ?? null, confirmation_subject: subject }).eq('id', id)
     return json(200, { sent: true })
   } catch (e) {
     await release() // so it can be sent again
@@ -140,3 +145,59 @@ ${qrBlock}
     return json(500, { error: 'send failed' })
   }
 })
+
+interface Notice {
+  id: string
+  user_id: string
+  full_name: string
+  event_title: string
+  event_date: string
+  start_time: string | null
+  reply_to_message_id: string | null
+  reply_to_subject: string | null
+}
+
+/**
+ * "Your registration was cancelled": a short, plain reply in the thread of the runner's confirmation
+ * email. Queued by the database only for a runner who got that email and was then rejected or
+ * deleted before the run; claimed one at a time like confirmations.
+ */
+async function sendNextNotice() {
+  const { data: claimed, error: claimError } = await supabase.rpc('claim_next_notice')
+  if (claimError) return json(200, { skipped: true }) // e.g. before the migration has run
+  const n = (claimed as Notice[] | null)?.[0]
+  if (!n) return json(200, { skipped: true })
+  try {
+    let to = (await supabase.from('profiles').select('email').eq('id', n.user_id).maybeSingle()).data?.email as string | null | undefined
+    if (!to) to = (await supabase.auth.admin.getUserById(n.user_id)).data.user?.email
+    if (!to) throw new Error('missing email')
+
+    const date = longDate(n.event_date)
+    const first = n.full_name.split(' ')[0] || n.full_name
+    // Same subject as the confirmation (rebuilt for ones sent before it was stored), so it threads.
+    const original = n.reply_to_subject ?? `You're confirmed — ${n.event_title} · ${date}`
+    const text = `Hi ${first},\n\nAn update on your registration for ${n.event_title} on ${date}: it has been cancelled, so your spot is no longer confirmed.\n\nIf you think this is a mistake, just reply to this email or message us on WhatsApp.\n\n— Team 7AM Run Club`
+    const html = `<div style="font-family:Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#2b2b2b">
+<p>Hi ${esc(first)},</p>
+<p>An update on your registration for <b>${esc(n.event_title)}</b> on ${date}: it has been cancelled, so your spot is no longer confirmed.</p>
+<p>If you think this is a mistake, just reply to this email or message us on WhatsApp.</p>
+<p style="color:#8a8a8a">— Team 7AM Run Club</p></div>`
+
+    await transport.sendMail({
+      from: `"7AM Run Club" <${GMAIL_USER}>`,
+      to,
+      subject: `Re: ${original}`,
+      text,
+      html,
+      ...(n.reply_to_message_id ? { inReplyTo: n.reply_to_message_id, references: n.reply_to_message_id } : {}),
+    })
+    return json(200, { sent: 'cancellation' })
+  } catch (e) {
+    await supabase
+      .from('registration_notices')
+      .update({ sent_at: null, next_try_at: new Date(Date.now() + 10 * 60_000).toISOString() })
+      .eq('id', n.id)
+    console.error('cancellation notice failed', n.id, e instanceof Error ? e.message : e)
+    return json(500, { error: 'send failed' })
+  }
+}
