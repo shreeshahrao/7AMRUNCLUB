@@ -1159,6 +1159,7 @@ function RegistrationsTab() {
   const [filter, setFilter] = useState<'all' | 5 | 3 | 'warmup' | Status | 'present' | 'absent'>('all')
   const adminId = useSession()?.uid ?? ''
   const [scanning, setScanning] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const [rf, setRf] = useState<RunnerFilter>(NO_FILTER)
   const [q, setQ] = useState('')
   const [viewing, setViewing] = useState<AdminRegistrant | null>(null)
@@ -1319,15 +1320,23 @@ function RegistrationsTab() {
           onChange={(e) => setQ(e.target.value)}
           className="h-12 w-full rounded-lg bg-band px-4 text-sm font-normal outline-none focus:ring-2 focus:ring-ink/60 sm:w-64"
         />
-        {/* The start-line camera: marks runners present by their race-pass QR. */}
-        {event && !free && (
-          <Button onClick={() => setScanning(true)} className="h-12 sm:ml-auto">
-            Scan attendance
+        <div className="flex flex-wrap gap-3 sm:ml-auto">
+          {/* This run's Registration link, ready for WhatsApp (published runs that aren't over). */}
+          {event?.status === 'published' && !runIsOver(event.date, event.startTime) && (
+            <Button variant="outline" onClick={() => setSharing(true)} className="h-12">
+              Share link
+            </Button>
+          )}
+          {/* The start-line camera: marks runners present by their race-pass QR. */}
+          {event && !free && (
+            <Button onClick={() => setScanning(true)} className="h-12">
+              Scan attendance
+            </Button>
+          )}
+          <Button variant="outline" onClick={exportCsv} className="h-12">
+            Export CSV
           </Button>
-        )}
-        <Button variant="outline" onClick={exportCsv} className={cx('h-12', (!event || free) && 'sm:ml-auto')}>
-          Export CSV
-        </Button>
+        </div>
       </div>
 
       <div className={cx('mt-8 grid grid-cols-2 gap-3 md:gap-6', ['md:grid-cols-4', 'md:grid-cols-5', 'md:grid-cols-6'][Number(hasWarmup) + Number(!free)])}>
@@ -1487,6 +1496,7 @@ function RegistrationsTab() {
       {events?.length === 0 && <p className="py-10 text-center text-sm text-muted">Post a run on the Event tab first.</p>}
       {rows !== undefined && all.length === 0 && !loadError && <p className="py-10 text-center text-sm text-muted">No one has registered for this run yet.</p>}
       {all.length > 0 && shown.length === 0 && <p className="py-10 text-center text-sm text-muted">No registrations match.</p>}
+      {sharing && event && <ShareRunDialog run={event} onClose={() => setSharing(false)} />}
       {scanning && event && !free && (
         <AttendanceScanner
           eventId={event.id}
