@@ -2,6 +2,7 @@ import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { AttendanceScanner } from '../../components/AttendanceScanner'
+import { ShareRunDialog } from '../../components/ShareRunDialog'
 import { CROPS, CropDialog, coverShapeOf, type CoverShape, type CropSpec } from '../../components/CropDialog'
 import { NO_FILTER, RunnerFilterBar, firstRunLabel, matches, type FirstRun, type RunnerFilter } from '../../components/RunnerFilters'
 import { genderLabel } from '../../lib/profile'
@@ -477,6 +478,7 @@ function EventTab() {
   const [events, setEvents] = useState<AdminEventOption[] | undefined>(undefined)
   // The run waiting for "Delete run" in the confirm dialog.
   const [deleting, setDeleting] = useState<AdminEventOption | null>(null)
+  const [sharing, setSharing] = useState<AdminEventOption | null>(null)
   const [removing, setRemoving] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -934,6 +936,12 @@ function EventTab() {
                     <button type="button" onClick={() => edit(e, true)} className="mr-5 underline-offset-4 hover:underline">
                       Duplicate
                     </button>
+                    {/* A run people can still sign up for: its public link, ready for WhatsApp. */}
+                    {e.status === 'published' && !runIsOver(e.date, e.startTime) && (
+                      <button type="button" onClick={() => setSharing(e)} className="mr-5 underline-offset-4 hover:underline">
+                        Share
+                      </button>
+                    )}
                     <button type="button" onClick={() => setDeleting(e)} className="text-[#dc2626] underline-offset-4 hover:underline">
                       Delete
                     </button>
@@ -945,6 +953,7 @@ function EventTab() {
         )}
       </Card>
 
+      {sharing && <ShareRunDialog run={sharing} onClose={() => setSharing(null)} />}
       {deleting &&
         createPortal(
           <div role="dialog" aria-modal="true" aria-labelledby="delete-run-title" className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-night/70 p-4 md:items-center" onClick={() => !removing && setDeleting(null)}>
