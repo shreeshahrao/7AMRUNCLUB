@@ -1,12 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { PastEvents, outcomeOf } from '../components/PastEvents'
 import { ProfileDialog, initialsOf } from '../components/ProfileDialog'
 import { Footer, Nav } from '../components/SiteChrome'
 import { SketchXFlowBand } from '../components/SketchXFlowCredit'
 import { ButtonLink, Reveal, cx } from '../components/ui'
 import { formatLongDate, formatPhone, kmLabel, type Status } from '../data/site'
 import { signOut } from '../lib/auth'
-import { useMyRegistrations } from '../lib/events'
+import { fetchAttendanceTaken, runIsOver, useMyRegistrations } from '../lib/events'
 import { useCountUp, useInView } from '../lib/hooks'
 import { ageFrom, genderLabel, useProfileExtras } from '../lib/profile'
 import { reloadSession, useSession } from '../lib/session'
@@ -67,14 +68,29 @@ export default function Profile() {
   const { ref: statsRef, inView } = useInView<HTMLDivElement>()
   const registrations = useMyRegistrations(session?.uid) // undefined while loading
   const { extras, reload } = useProfileExtras(session?.uid)
+  // Finished runs (an hour past their start) go to Past events; the rest stay in My registrations.
+  const past = (registrations ?? []).filter((r) => runIsOver(r.date, r.startTime))
+  const pastIds = past.map((r) => r.eventId).join(',')
+  const [attendanceTaken, setAttendanceTaken] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    let live = true
+    fetchAttendanceTaken(pastIds ? pastIds.split(',') : []).then((s) => live && setAttendanceTaken(s))
+    return () => {
+      live = false
+    }
+  }, [pastIds])
 
   if (!session) return null
   const initials = initialsOf(session.name)
   const age = extras?.dob ? ageFrom(extras.dob) : session.age
   const mine = registrations ?? []
   const live = mine.filter((r) => r.status !== 'rejected')
-  const today = new Date()
-  const completed = mine.filter((r) => r.status === 'verified' && new Date(`${r.date}T00:00:00`) < today)
+  const upcoming = mine.filter((r) => !runIsOver(r.date, r.startTime) && r.status !== 'rejected')
+  // Done: checked in, or a verified spot on a run where nobody was marked absent ("missed" doesn't count).
+  const completed = past.filter((r) => {
+    const o = outcomeOf(r, attendanceTaken).kind
+    return o === 'ran' || (o === 'done' && r.status === 'verified')
+  })
   const eventKm = completed.reduce((sum, r) => sum + r.km, 0)
   const runsDone = completed.length
   // The one saved on the profile, else from the latest registration; a new runner may have neither.
@@ -185,16 +201,18 @@ export default function Profile() {
           <SketchXFlowBand className="border-b" />
         </section>
 
-        {/* 03 · My registrations */}
+        {/* 03 · My registrations (runs still to come) · 04 · Past events */}
         <section className="bg-band py-14 md:py-24">
           <div className="container-site grid grid-cols-12 gap-6">
             <Reveal className="col-span-12 overflow-x-auto rounded-2xl bg-page p-5 md:p-8">
               <p className="eyebrow">03 · My registrations</p>
               {registrations === undefined ? (
                 <p className="mt-6 text-[15px] text-faint">Loading your registrations…</p>
-              ) : live.length === 0 ? (
+              ) : upcoming.length === 0 ? (
                 <div className="mt-6">
-                  <p className="text-[15px] text-muted">You haven't registered for a run yet.</p>
+                  <p className="text-[15px] text-muted">
+                    {live.length === 0 ? "You haven't registered for a run yet." : "You're not registered for an upcoming run."}
+                  </p>
                   <ButtonLink to="/register" arrow className="mt-5">
                     Register for the next run
                   </ButtonLink>
@@ -210,7 +228,7 @@ export default function Profile() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
-                    {mine.map((r) => (
+                    {upcoming.map((r) => (
                       <tr key={r.id}>
                         <td className="py-4">
                           {r.event}
@@ -226,6 +244,11 @@ export default function Profile() {
                 </table>
               )}
             </Reveal>
+            {registrations !== undefined && (
+              <Reveal className="col-span-12">
+                <PastEvents runs={past} attendanceTaken={attendanceTaken} />
+              </Reveal>
+            )}
           </div>
         </section>
       </main>

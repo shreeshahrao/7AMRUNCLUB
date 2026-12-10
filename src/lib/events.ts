@@ -11,7 +11,16 @@ function today() {
 export const publicMediaUrl = (path: string) => supabase.storage.from('public-media').getPublicUrl(path).data.publicUrl
 
 /**
- * Every run the admin has published for today or later, soonest first ([] when there are none).
+ * A run counts as over an hour after its start time: it leaves Home's and Register's lists then,
+ * and moves to the runner's Profile → Past events. The hour keeps the race pass (and its
+ * check-in QR) up while runners are still arriving at the start line.
+ */
+export const RUN_OVER_AFTER_MS = 60 * 60_000
+export const runIsOver = (date: string, startTime: string, now = Date.now()) =>
+  new Date(`${date}T${startTime.slice(0, 5)}:00`).getTime() + RUN_OVER_AFTER_MS <= now
+
+/**
+ * Every run the admin has published that isn't over yet, soonest first ([] when there are none).
  * More than one can be open at once; Home lists them all and Register asks which one.
  * Throws if Supabase can't be reached; useUpcomingEvents handles that.
  */
@@ -25,8 +34,10 @@ export async function fetchUpcomingEvents(): Promise<EventSummary[]> {
     .order('event_date')
     .order('start_time')
   if (error) throw error // the hook decides: "Stay Tuned" on first load, keep the old copy on a re-check
+  // Today's runs stay until they're over (the page re-checks every 30s, so they drop off on time).
+  const open = (data ?? []).filter((e) => !runIsOver(e.event_date, String(e.start_time)))
   return Promise.all(
-    (data ?? []).map(async (e): Promise<EventSummary> => {
+    open.map(async (e): Promise<EventSummary> => {
       // Only whether it's full: how many registered is for admins (migration 20261205070000).
       // If the check fails the run shows as open; the database still refuses a full run.
       const { data: isFull } = await supabase.rpc('event_full', { p_event: e.id })
@@ -69,9 +80,15 @@ export async function isSoldOut(eventId: string): Promise<boolean> {
 
 export interface MyRegistration {
   id: string
+  eventId: string
   event: string
   batch: number
   date: string // ISO date of the run
+  startTime: string // HH:MM
+  meetingPoint: string
+  feeInr: number
+  /** When an admin checked them in at the run (paid runs with QR attendance). */
+  attendedAt: string | null
   km: number
   /** Signed up for the run's warm-up rather than 5 KM / 3 KM. */
   warmup: boolean
@@ -84,18 +101,30 @@ export async function fetchMyRegistrations(uid: string): Promise<MyRegistration[
   const { data, error } = await supabase
     .from('registrations')
     // '*' so this keeps working before the warm-up migration (registrations.warmup) has run.
-    .select('*, events(title, batch_no, event_date)')
+    .select('*, events(title, batch_no, event_date, start_time, meeting_point, fee_inr)')
     .eq('user_id', uid)
     .order('created_at', { ascending: false })
   if (error || !data) return []
   return data
     .map((r) => {
-      const e = (Array.isArray(r.events) ? r.events[0] : r.events) as { title: string; batch_no: number; event_date: string } | null
+      const e = (Array.isArray(r.events) ? r.events[0] : r.events) as {
+        title: string
+        batch_no: number
+        event_date: string
+        start_time: string | null
+        meeting_point: string | null
+        fee_inr: number | null
+      } | null
       return {
         id: r.id as string,
+        eventId: r.event_id as string,
         event: e?.title ?? 'Run',
         batch: e?.batch_no ?? 0,
         date: e?.event_date ?? '',
+        startTime: String(e?.start_time ?? '07:00').slice(0, 5),
+        meetingPoint: e?.meeting_point ?? '',
+        feeInr: e?.fee_inr ?? 0,
+        attendedAt: (r.attended_at as string | null | undefined) ?? null,
         km: r.distance_km as number,
         warmup: r.warmup === true,
         status: r.status as Status,
@@ -152,4 +181,16 @@ export function useUpcomingEvents(refreshMs = 30_000) {
     }
   }, [refreshMs])
   return events
+}
+
+/**
+ * Of these runs, the ones where attendance was taken (an admin checked someone in), so Past events
+ * can tell "you missed out" from "we didn't take attendance". Empty if the check fails or the
+ * migration (20261210090000) hasn't been run, so nobody is wrongly told they missed a run.
+ */
+export async function fetchAttendanceTaken(eventIds: string[]): Promise<Set<string>> {
+  if (!eventIds.length) return new Set()
+  const { data, error } = await supabase.rpc('attendance_taken', { p_events: eventIds })
+  if (error || !Array.isArray(data)) return new Set()
+  return new Set(data.map((d) => (typeof d === 'string' ? d : (Object.values(d)[0] as string))))
 }
