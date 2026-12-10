@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { AttendanceScanner } from '../../components/AttendanceScanner'
@@ -944,56 +945,58 @@ function EventTab() {
         )}
       </Card>
 
-      {deleting && (
-        <div role="dialog" aria-modal="true" aria-labelledby="delete-run-title" className="fixed inset-0 z-[100] flex items-center justify-center bg-night/70 p-4" onClick={() => !removing && setDeleting(null)}>
-          <div className="w-full max-w-[460px] rounded-2xl bg-page p-6 md:p-8" onClick={(ev) => ev.stopPropagation()}>
-            <p className="eyebrow text-faint">Delete run</p>
-            <h3 id="delete-run-title" className="mt-3 text-[26px] font-light leading-tight">
-              Delete {deleting.title}?
-            </h3>
-            <p className="mt-3 text-[15px] leading-6 text-muted">
-              {deleting.registered > 0 ? (
-                <>
-                  This also deletes its <span className="font-medium text-ink">{deleting.registered} registration{deleting.registered === 1 ? '' : 's'}</span>,
-                  their payment screenshots and any invites.{' '}
-                </>
-              ) : (
-                'No one has registered for it yet. '
+      {deleting &&
+        createPortal(
+          <div role="dialog" aria-modal="true" aria-labelledby="delete-run-title" className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-night/70 p-4 md:items-center" onClick={() => !removing && setDeleting(null)}>
+            <div className="my-auto w-full max-w-[460px] rounded-2xl bg-page p-6 md:p-8" onClick={(ev) => ev.stopPropagation()}>
+              <p className="eyebrow text-faint">Delete run</p>
+              <h3 id="delete-run-title" className="mt-3 text-[26px] font-light leading-tight">
+                Delete {deleting.title}?
+              </h3>
+              <p className="mt-3 text-[15px] leading-6 text-muted">
+                {deleting.registered > 0 ? (
+                  <>
+                    This also deletes its <span className="font-medium text-ink">{deleting.registered} registration{deleting.registered === 1 ? '' : 's'}</span>,
+                    their payment screenshots and any invites.{' '}
+                  </>
+                ) : (
+                  'No one has registered for it yet. '
+                )}
+                It disappears from the site straight away. Runners' accounts are not affected.
+              </p>
+              <p className="mt-3 text-sm font-medium text-[#dc2626]">This can't be undone.</p>
+              {deleteError && (
+                <div className="mt-4">
+                  <FormBanner>{deleteError}</FormBanner>
+                </div>
               )}
-              It disappears from the site straight away. Runners' accounts are not affected.
-            </p>
-            <p className="mt-3 text-sm font-medium text-[#dc2626]">This can't be undone.</p>
-            {deleteError && (
-              <div className="mt-4">
-                <FormBanner>{deleteError}</FormBanner>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  disabled={removing}
+                  onClick={async () => {
+                    setRemoving(true)
+                    setDeleteError('')
+                    const res = await deleteEvent(deleting)
+                    setRemoving(false)
+                    if (!res.ok) return setDeleteError(`Couldn't delete the run: ${res.error}`)
+                    if (deleting.id === eventId) edit(null)
+                    setSaved(`${deleting.title} was deleted.`)
+                    setDeleting(null)
+                    reloadEvents()
+                  }}
+                  className="h-14 rounded-lg bg-[#dc2626] px-8 text-[15px] font-medium text-white transition-colors hover:bg-[#b91c1c] disabled:opacity-50"
+                >
+                  {removing ? 'Deleting…' : 'Delete run'}
+                </button>
+                <Button type="button" variant="outline" disabled={removing} onClick={() => setDeleting(null)}>
+                  Cancel
+                </Button>
               </div>
-            )}
-            <div className="mt-6 flex flex-wrap gap-3">
-              <button
-                type="button"
-                disabled={removing}
-                onClick={async () => {
-                  setRemoving(true)
-                  setDeleteError('')
-                  const res = await deleteEvent(deleting)
-                  setRemoving(false)
-                  if (!res.ok) return setDeleteError(`Couldn't delete the run: ${res.error}`)
-                  if (deleting.id === eventId) edit(null)
-                  setSaved(`${deleting.title} was deleted.`)
-                  setDeleting(null)
-                  reloadEvents()
-                }}
-                className="h-14 rounded-lg bg-[#dc2626] px-8 text-[15px] font-medium text-white transition-colors hover:bg-[#b91c1c] disabled:opacity-50"
-              >
-                {removing ? 'Deleting…' : 'Delete run'}
-              </button>
-              <Button type="button" variant="outline" disabled={removing} onClick={() => setDeleting(null)}>
-                Cancel
-              </Button>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </>
   )
 }
@@ -1040,19 +1043,29 @@ function ProofViewer({
   const [resetting, setResetting] = useState(false)
   const [resetError, setResetError] = useState('')
   const firstName = reg.name.trim().split(/\s+/)[0]
-  return (
-    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[100] flex items-center justify-center bg-night/80 p-8" onClick={onClose}>
-      <div className="flex max-h-full w-full max-w-4xl gap-8 rounded-2xl bg-page p-8" onClick={(e) => e.stopPropagation()}>
+  return createPortal(
+    // Phones: screenshot above the details, scrolling when taller than the screen (items-start +
+    // my-auto centres it when it fits). md+: side by side as before.
+    <div role="dialog" aria-modal="true" aria-label={`Payment proof from ${reg.name}`} className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-night/80 p-3 md:items-center md:p-8" onClick={onClose}>
+      <div className="relative my-auto flex w-full max-w-4xl flex-col gap-5 rounded-2xl bg-page p-5 md:max-h-full md:flex-row md:gap-8 md:p-8" onClick={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-page/90 text-lg leading-none shadow-sm md:hidden"
+        >
+          ×
+        </button>
         {reg.proof ? (
-          <img src={reg.proof} alt={`Payment screenshot from ${reg.name}`} className="max-h-[70vh] w-1/2 rounded-lg bg-band object-contain" />
+          <img src={reg.proof} alt={`Payment screenshot from ${reg.name}`} className="max-h-[45vh] w-full rounded-lg bg-band object-contain md:max-h-[70vh] md:w-1/2" />
         ) : (
-          <div className="flex min-h-[320px] w-1/2 items-center justify-center rounded-lg bg-band text-sm text-faint">No screenshot</div>
+          <div className="flex min-h-[140px] w-full items-center justify-center rounded-lg bg-band text-sm text-faint md:min-h-[320px] md:w-1/2">No screenshot</div>
         )}
-        <div className="flex flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col">
           <p className="eyebrow">Payment proof</p>
           <div className="mt-3 flex items-center gap-4">
             <RunnerAvatar name={reg.name} src={reg.avatar} size={56} />
-            <h3 className="text-[30px] font-light">{reg.name}</h3>
+            <h3 className="min-w-0 break-words text-[24px] font-light leading-tight md:text-[30px]">{reg.name}</h3>
           </div>
           <p className="mt-2 text-sm text-muted">
             {kmLabel(reg.km, reg.warmup)} · fee due <span className="font-display font-semibold text-ink">₹{feeInr}</span>
@@ -1062,13 +1075,13 @@ function ProofViewer({
           </div>
           {confirming ? (
             // Reset deletes the registration and its screenshot, so ask once more.
-            <div className="mt-auto rounded-xl border border-line p-5">
+            <div className="mt-6 rounded-xl border border-line p-4 md:mt-auto md:p-5">
               <p className="text-[15px]">Reset {reg.name}'s registration?</p>
               <p className="mt-1 text-sm text-muted">
                 It's removed along with the payment screenshot, so {firstName} can register for this run again.
               </p>
               {resetError && <p role="alert" className="mt-2 text-sm text-[#dc2626]">! {resetError}</p>}
-              <div className="mt-4 flex gap-3">
+              <div className="mt-4 flex flex-wrap gap-3">
                 <Button
                   disabled={resetting}
                   onClick={async () => {
@@ -1088,7 +1101,7 @@ function ProofViewer({
               </div>
             </div>
           ) : (
-            <div className="mt-auto flex flex-wrap items-center gap-3">
+            <div className="mt-6 flex flex-wrap items-center gap-3 md:mt-auto">
               {/* Like the table row: decide while pending; once decided, it can go back to pending. */}
               {reg.status === 'pending' ? (
                 <>
@@ -1113,7 +1126,8 @@ function ProofViewer({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -1318,7 +1332,8 @@ function RegistrationsTab() {
         <RunnerFilterBar value={rf} onChange={setRf} />
       </div>
 
-      <div className="mt-4 flex items-center gap-2">
+      {/* Wraps on phones: one long row of chips widened the whole page and made phones zoom out. */}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         {filters.map((f) => (
           <button
             key={String(f.key)}

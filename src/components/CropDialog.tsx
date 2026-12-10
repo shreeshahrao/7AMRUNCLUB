@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useState } from 'react'
 import Cropper, { type Area, type Point } from 'react-easy-crop'
 import { Button, cx } from './ui'
@@ -118,9 +119,9 @@ export function CropDialog({
     }
   }
 
-  return (
-    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[300] flex items-center justify-center bg-night/80 p-3 md:p-6">
-      <div className="w-full max-w-[560px] animate-rise rounded-2xl bg-page p-5 md:p-8">
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[300] flex items-start justify-center overflow-y-auto bg-night/80 p-3 md:items-center md:p-6">
+      <div className="my-auto w-full max-w-[560px] animate-rise rounded-2xl bg-page p-5 md:p-8">
         <p className="eyebrow text-faint">Crop</p>
         <h2 className="mt-2 text-[24px] font-light leading-tight md:text-[28px]">{title}</h2>
         {spec.ratios && spec.ratios.length > 1 && (
@@ -189,6 +190,7 @@ export function CropDialog({
           </button>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

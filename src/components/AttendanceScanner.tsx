@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import QrScanner from 'qr-scanner'
 import { useEffect, useRef, useState } from 'react'
 import { kmLabel } from '../data/site'
@@ -111,7 +112,7 @@ export function AttendanceScanner({
 
   const card = result && describe(result)
 
-  return (
+  return createPortal(
     <div role="dialog" aria-modal="true" aria-label={`Scan attendance for ${title}`} className="fixed inset-0 z-[150] flex flex-col bg-night text-chalk">
       <div className="flex items-center justify-between gap-4 px-5 py-4 md:px-8">
         <div className="min-w-0">
@@ -155,7 +156,8 @@ export function AttendanceScanner({
           Done scanning
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

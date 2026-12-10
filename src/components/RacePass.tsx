@@ -2,7 +2,8 @@ import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { formatDay, kmLabel, mapLink, type EventSummary, type Status } from '../data/site'
-import { useImageRatio } from '../lib/hooks'
+import { QR_OPENS_BEFORE_MS } from '../lib/events'
+import { useCountdown, useImageRatio } from '../lib/hooks'
 import { checkinPayload, fetchMyEntry, watchMyEntry, type MyEntry } from '../lib/registrations'
 import { cx } from './ui'
 
@@ -153,8 +154,12 @@ export function RegisteredCover({ event }: { event: EventSummary }) {
 /**
  * The runner's check-in QR (paid runs, payment verified), on a white card so any phone camera reads it. An admin scans it at
  * the start line (Admin → Registrations → Scan attendance); after that it says they're checked in.
+ * Until 30 minutes before the start it's covered (a blurred stand-in, not their code) with the time it opens;
+ * it opens by itself on the dot, no refresh needed.
  */
-function CheckinQr({ code, attendedAt }: { code: string; attendedAt: string | null }) {
+function CheckinQr({ code, attendedAt, startsAt }: { code: string; attendedAt: string | null; startsAt: Date }) {
+  const opensAt = new Date(startsAt.getTime() - QR_OPENS_BEFORE_MS)
+  const opening = useCountdown(opensAt)
   if (attendedAt) {
     const at = new Date(attendedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
     return (
@@ -167,6 +172,38 @@ function CheckinQr({ code, attendedAt }: { code: string; attendedAt: string | nu
         <div>
           <p className="font-display text-[17px] font-semibold">You're checked in</p>
           <p className="mt-0.5 text-sm text-chalk/60">Attendance marked at {at}. Have a great run!</p>
+        </div>
+      </div>
+    )
+  }
+  if (!opening.done) {
+    const time = opensAt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+    const sameDay = opensAt.toDateString() === new Date().toDateString()
+    return (
+      <div className="relative mt-8 flex flex-col items-start gap-5 rounded-xl border border-chalk/20 p-5 sm:flex-row sm:items-center">
+        <div className="relative shrink-0 overflow-hidden rounded-lg bg-white p-3" aria-hidden="true">
+          {/* A stand-in pattern, blurred: the real code isn't on the page until it opens. */}
+          <QRCodeSVG value="7AM RUN CLUB" size={160} level="M" fgColor="#0a0a0a" bgColor="#ffffff" className="opacity-30 blur-[5px]" />
+          <span className="absolute inset-0 flex items-center justify-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-night text-chalk shadow-lg">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="5" y="11" width="14" height="9" rx="2" />
+                <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+              </svg>
+            </span>
+          </span>
+        </div>
+        <div>
+          <p className="text-[11px] uppercase tracking-[0.18em] text-chalk/50">Check-in QR</p>
+          <p className="mt-1.5 font-display text-[19px] font-semibold leading-snug">
+            Opens at {time}
+            {/* local date (toISOString would give the UTC day) */}
+            {!sameDay && ` · ${opensAt.toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' }).replace(',', '').toUpperCase()}`}
+          </p>
+          <p className="mt-1.5 text-sm text-chalk/60">
+            Your QR appears here 30 minutes before the start, right on time, no refresh needed. Show it at the start line
+            to mark your attendance. Opens in {opening.label}.
+          </p>
         </div>
       </div>
     )
@@ -301,7 +338,9 @@ export function RacePass({
       </a>
 
       {/* Paid runs only: the QR appears once an admin verifies the payment. */}
-      {status === 'verified' && !free && checkinCode && <CheckinQr code={checkinCode} attendedAt={attendedAt} />}
+      {status === 'verified' && !free && checkinCode && (
+        <CheckinQr code={checkinCode} attendedAt={attendedAt} startsAt={new Date(`${event.date}T${event.startTime}:00`)} />
+      )}
 
       <div className="relative mt-8 flex flex-col gap-6 rounded-xl bg-chalk/[0.06] p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>

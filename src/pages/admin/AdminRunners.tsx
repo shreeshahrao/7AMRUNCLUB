@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { NO_FILTER, RunnerFilterBar, firstRunLabel, matches, type RunnerFilter } from '../../components/RunnerFilters'
 import { AdminNav, Footer } from '../../components/SiteChrome'
@@ -12,9 +13,9 @@ import { useSession } from '../../lib/session'
 function ConfirmDeleteRunner({ runner, onClose, onDeleted }: { runner: RunnerRow; onClose: () => void; onDeleted: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  return (
-    <div role="dialog" aria-modal="true" aria-labelledby="delete-runner-title" className="fixed inset-0 z-[100] flex items-center justify-center bg-night/70 p-4" onClick={() => !busy && onClose()}>
-      <div className="w-full max-w-[460px] animate-rise rounded-2xl bg-page p-6 md:p-8" onClick={(e) => e.stopPropagation()}>
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-labelledby="delete-runner-title" className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-night/70 p-4 md:items-center" onClick={() => !busy && onClose()}>
+      <div className="my-auto w-full max-w-[460px] animate-rise rounded-2xl bg-page p-6 md:p-8" onClick={(e) => e.stopPropagation()}>
         <p className="eyebrow text-faint">Delete runner</p>
         <h2 id="delete-runner-title" className="mt-2 text-[26px] font-light capitalize leading-tight">
           {runner.name}
@@ -53,7 +54,8 @@ function ConfirmDeleteRunner({ runner, onClose, onDeleted }: { runner: RunnerRow
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

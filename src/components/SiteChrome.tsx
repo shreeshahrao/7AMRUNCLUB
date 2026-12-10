@@ -122,7 +122,7 @@ export function Nav({ overHero = false }: { overHero?: boolean }) {
         <Logo light={!solid} />
         {/* Right side: links (desktop) or menu button (phones), with the dark-mode switch at the far
             right once signed in (left of the menu button on phones). */}
-        <div className="flex items-center gap-4 md:gap-10">
+        <div className="flex items-center gap-2 sm:gap-4 md:gap-10">
           <ul className="hidden items-center gap-12 md:flex">
             {links.map((l) => (
               <li key={l.to}>
@@ -224,7 +224,8 @@ export function AdminNav() {
       <nav aria-label="Admin" className="container-site flex h-16 items-center justify-between md:h-20">
         <div className="flex items-center gap-3">
           <Logo />
-          <span className="rounded-full border border-line px-2.5 py-0.5 text-[11px] font-normal tracking-[0.15em]">ADMIN</span>
+          {/* Hidden on the narrowest phones (under 400px) so the menu button still fits. */}
+          <span className="hidden rounded-full border border-line px-2.5 py-0.5 text-[11px] font-normal tracking-[0.15em] min-[400px]:inline-block">ADMIN</span>
         </div>
         <ul className="hidden items-center gap-12 md:flex">
           {adminTabs.map((t) => {
@@ -246,7 +247,7 @@ export function AdminNav() {
           })}
         </ul>
         {/* Far right: Log out (desktop), the dark-mode switch, and the menu button (phones). */}
-        <div className="flex items-center gap-4 md:gap-8">
+        <div className="flex items-center gap-2 sm:gap-4 md:gap-8">
           <button type="button" onClick={logOut} className="hidden text-[15px] text-muted transition-colors hover:text-ink md:block">
             Log out
           </button>

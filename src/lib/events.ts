@@ -16,6 +16,8 @@ export const publicMediaUrl = (path: string) => supabase.storage.from('public-me
  * The half hour keeps the race pass (and its check-in QR) up for runners still arriving.
  */
 export const RUN_OVER_AFTER_MS = 30 * 60_000
+/** The check-in QR stays covered until this long before the start (a 7:00 run's QR opens at 6:30). */
+export const QR_OPENS_BEFORE_MS = 30 * 60_000
 export const runIsOver = (date: string, startTime: string, now = Date.now()) =>
   new Date(`${date}T${startTime.slice(0, 5)}:00`).getTime() + RUN_OVER_AFTER_MS <= now
 

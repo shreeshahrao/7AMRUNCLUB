@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { CROPS, CropDialog } from '../../components/CropDialog'
@@ -85,9 +86,9 @@ const errorText = (err: unknown) => {
 }
 
 function ConfirmDelete({ src, what, onYes, onNo }: { src: string; what: string; onYes: () => void; onNo: () => void }) {
-  return (
-    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[100] flex items-center justify-center bg-night/70" onClick={onNo}>
-      <div className="w-[420px] rounded-2xl bg-page p-8" onClick={(e) => e.stopPropagation()}>
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={`Delete this ${what}?`} className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-night/70 p-4 md:items-center" onClick={onNo}>
+      <div className="my-auto w-full max-w-[420px] rounded-2xl bg-page p-6 md:p-8" onClick={(e) => e.stopPropagation()}>
         <img src={src} alt="" className="aspect-[4/3] w-full rounded-lg object-cover" />
         <h3 className="mt-5 text-2xl font-light">Delete this {what}?</h3>
         <p className="mt-2 text-sm text-muted">It disappears from the site straight away. This can't be undone.</p>
@@ -98,7 +99,8 @@ function ConfirmDelete({ src, what, onYes, onNo }: { src: string; what: string; 
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -236,7 +238,7 @@ function PhotoCard({
           </label>
         )}
       </div>
-      <div className="mt-4 flex items-center gap-2">
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         <Button type="button" disabled={!dirty || busy} onClick={() => save()} className="h-10 px-5 text-sm">
           {busy ? 'Saving…' : 'Save'}
         </Button>
