@@ -141,6 +141,7 @@ export interface AdminEventOption {
 
 export interface AdminRegistrant {
   id: string
+  userId: string
   name: string
   age: number | null
   gender: Gender | null
@@ -255,6 +256,13 @@ export interface RunnerOption {
   name: string
   email: string
   phone: string
+}
+
+/** Every signed-in runner (not admins), A–Z: Registrations → Invite runners filters it in the browser. */
+export async function fetchRunnerOptions(): Promise<RunnerOption[] | null> {
+  const { data, error } = await supabase.from('profiles').select('id, full_name, email, phone').eq('role', 'runner').order('full_name')
+  if (error || !data) return null
+  return data.map((p) => ({ id: p.id, name: p.full_name, email: p.email ?? '', phone: p.phone ?? '' }))
 }
 
 /** Signed-in runners matching a name, email or phone, for picking who gets an invite. */
@@ -503,6 +511,7 @@ export async function fetchRegistrants(eventId: string): Promise<AdminRegistrant
   ])
   return rows.map(({ r, age, gender, avatarPath, googlePhoto }) => ({
     id: r.id,
+    userId: r.user_id as string,
     name: r.full_name,
     age,
     gender,

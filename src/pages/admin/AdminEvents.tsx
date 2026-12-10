@@ -2,6 +2,7 @@ import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { AttendanceScanner } from '../../components/AttendanceScanner'
+import { InviteRunnersDialog } from '../../components/InviteRunnersDialog'
 import { ShareRunDialog } from '../../components/ShareRunDialog'
 import { CROPS, CropDialog, coverShapeOf, type CoverShape, type CropSpec } from '../../components/CropDialog'
 import { NO_FILTER, RunnerFilterBar, firstRunLabel, matches, type FirstRun, type RunnerFilter } from '../../components/RunnerFilters'
@@ -1160,6 +1161,7 @@ function RegistrationsTab() {
   const adminId = useSession()?.uid ?? ''
   const [scanning, setScanning] = useState(false)
   const [sharing, setSharing] = useState(false)
+  const [inviting, setInviting] = useState(false)
   const [rf, setRf] = useState<RunnerFilter>(NO_FILTER)
   const [q, setQ] = useState('')
   const [viewing, setViewing] = useState<AdminRegistrant | null>(null)
@@ -1323,9 +1325,15 @@ function RegistrationsTab() {
         <div className="flex flex-wrap gap-3 sm:ml-auto">
           {/* This run's Registration link, ready for WhatsApp (published runs that aren't over). */}
           {event?.status === 'published' && !runIsOver(event.date, event.startTime) && (
-            <Button variant="outline" onClick={() => setSharing(true)} className="h-12">
-              Share link
-            </Button>
+            <>
+              {/* Signed-in runners who haven't registered: search and send a personal invite. */}
+              <Button variant="outline" onClick={() => setInviting(true)} className="h-12">
+                Invite runners
+              </Button>
+              <Button variant="outline" onClick={() => setSharing(true)} className="h-12">
+                Share link
+              </Button>
+            </>
           )}
           {/* The start-line camera: marks runners present by their race-pass QR. */}
           {event && !free && (
@@ -1497,6 +1505,14 @@ function RegistrationsTab() {
       {rows !== undefined && all.length === 0 && !loadError && <p className="py-10 text-center text-sm text-muted">No one has registered for this run yet.</p>}
       {all.length > 0 && shown.length === 0 && <p className="py-10 text-center text-sm text-muted">No registrations match.</p>}
       {sharing && event && <ShareRunDialog run={event} onClose={() => setSharing(false)} />}
+      {inviting && event && (
+        <InviteRunnersDialog
+          eventId={event.id}
+          title={event.title}
+          registeredUserIds={new Set(all.map((r) => r.userId))}
+          onClose={() => setInviting(false)}
+        />
+      )}
       {scanning && event && !free && (
         <AttendanceScanner
           eventId={event.id}
